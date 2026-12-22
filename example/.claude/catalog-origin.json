@@ -21,7 +21,7 @@
   },
   "stop-slop": {
     "path": ".claude/skills/stop-slop",
-    "version": "de7b6fb1d4fe0de3"
+    "version": "ceabffa21576eecc"
   },
   "cold-reader": {
     "path": ".claude/skills/cold-reader",

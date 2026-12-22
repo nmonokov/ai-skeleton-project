@@ -124,7 +124,9 @@ def files_in(path):
     """All files below a folder without Python's cache, or the file itself."""
     if path.is_file():
         return [path]
-    return [item for item in sorted(path.rglob("*")) if item.is_file() and "__pycache__" not in item.parts]
+    # By text, because Windows sorts paths without regard to case, and a version must not depend on the system.
+    found = sorted(path.rglob("*"), key=lambda item: item.as_posix())
+    return [item for item in found if item.is_file() and "__pycache__" not in item.parts]
 
 
 def digest(path):

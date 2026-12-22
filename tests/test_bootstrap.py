@@ -11,6 +11,8 @@ import unittest
 from pathlib import Path
 
 SKELETON = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(SKELETON))
+import bootstrap  # noqa: E402
 OWN_SETTINGS = {"model": "opus", "permissions": {"allow": ["Bash(make:*)"], "deny": ["Read(.env)"]},
                 "hooks": {"Stop": [{"hooks": [{"type": "command", "command": "echo mine"}]}]}}
 
@@ -309,6 +311,15 @@ class Bootstrap(unittest.TestCase):
 
 
 class Catalog(unittest.TestCase):
+    def test_the_order_of_files_is_the_same_on_every_system(self):
+        with tempfile.TemporaryDirectory() as folder:
+            for name in ("a.md", "B.md", "c/D.md", "C.md"):
+                path = Path(folder) / name
+                path.parent.mkdir(exist_ok=True)
+                path.write_text(name, encoding="utf-8")
+            names = [path.relative_to(folder).as_posix() for path in bootstrap.files_in(Path(folder))]
+        self.assertEqual(names, ["B.md", "C.md", "a.md", "c/D.md"])
+
     def test_every_file_is_listed_and_every_part_exists(self):
         catalog = SKELETON / "catalog"
         parts = json.loads((catalog / "catalog.json").read_text(encoding="utf-8"))["parts"]
