@@ -1,8 +1,8 @@
 # The four rules of a project with code
 
-2026-12-22, Claude Opus 5.6 and Claude Sonnet 5.6 at high effort, Claude Code 2.1.210. `coding-style`, `karpathy-guidelines`, `testing` and
-`performance` are compared as a set, all of them against none, as [the method](../README.md) says for rules that come
-together. Two new Python tasks are about what the rules teach, four TypeScript tasks are ordinary work. The judge is Opus
+2026-12-22, Claude Opus 5.6 and Claude Sonnet 5.6 at high effort, Claude Code 2.1.210.
+`coding-style`, `karpathy-guidelines`, `testing` and `performance` are compared as a set, all of them against none, as
+[the method](../README.md) says for rules that come together. Two new Python tasks are about what the rules teach, four TypeScript tasks are ordinary work. The judge is Opus
 for both models.
 
 | Tasks, Opus | Result by the rules of the method | Checks | Judge: better with / without / equal | API price |
@@ -37,15 +37,15 @@ In all twelve runs without a rule, Opus and Sonnet alike, on the two tasks made 
 | An unknown kind of tile does not either | 2 of 2 | 2 of 2 | 2 of 2 | 1 of 2 |
 | A drag does not write to the storage at every movement | 0 of 2 | 0 of 2 | 0 of 2 | 0 of 2 |
 
-- On the ordinary tasks Opus wrote about 45 % more lines with the rules and Sonnet 37 %, although one of them asks for the least code that
-  solves the problem. The judge named the additions: checks of every field the server sends, time limits, error texts,
+- On the ordinary tasks Opus wrote about 45 % more lines with the rules and Sonnet 37 %, although one of them
+  asks for the least code that solves the problem. The judge named the additions: checks of every field the server sends, time limits, error texts,
   second retry buttons. Sometimes this decided for the rules, most often on the waiting room screen, which connects again
   after an error only with them. As often something else decided against them.
 
 ## Reading
 
-- The set does not clearly help either model on tasks of this size, and it costs over a third more. That makes all four
-  candidates for removal or for a few lines.
+- The set does not clearly help either model on tasks of this size, and it costs over a third more. That made all four
+  candidates for removal. The owner knows this result and keeps them, 2026-12-22.
 - Which of the four causes the extra work was not measured. The additions the judge names match the sections on input and
   errors in `coding-style`, the time limits in `performance`, and the second exception in `karpathy-guidelines`.
 - Sonnet was tested because the agents `developer` and `ui-developer` run on it. It needed the rules no more than Opus did.
