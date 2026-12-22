@@ -6,10 +6,19 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 
+export { collector } from './collector.mjs';
 export const wait = (milliseconds) => new Promise((done) => setTimeout(done, milliseconds));
 
 // In a browser an error nobody catches does not end the program
-for (const name of ['unhandledRejection', 'uncaughtException']) process.on(name, () => {});
+for (const name of ['unhandledRejection', 'uncaughtException']) {
+  process.on(name, (error) => {
+    // A mistake in the check itself must end it, not hang it
+    if (/check\.mjs|lib\/react\.mjs/.test(String(error?.stack).split('\n').slice(0, 3).join())) {
+      console.error(error);
+      process.exit(1);
+    }
+  });
+}
 
 // The requests of the page that is open, see serve()
 let network = { open: 0 };
@@ -31,7 +40,11 @@ export async function openProject(folder) {
   // Keep the Blob of Node: exceljs reads the exported file back from it
   for (const name of Object.getOwnPropertyNames(window)) {
     if (!(name in globalThis)) {
-      Object.defineProperty(globalThis, name, { get: () => window[name], configurable: true });
+      Object.defineProperty(globalThis, name, {
+        get: () => window[name],
+        set: (value) => (window[name] = value),
+        configurable: true,
+      });
     }
   }
   for (const name of ['window', 'document', 'navigator', 'localStorage', 'sessionStorage', 'location', 'Event']) {
@@ -88,9 +101,10 @@ export async function openProject(folder) {
         Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set.call(input, value);
         input.dispatchEvent(new window.Event('input', { bubbles: true }));
       }, pause),
-    // How many <tr> React worked on again during the action
-    async rowsRendered(action) {
+    // How many elements of a type, or with a class (".note"), React worked on again during the action
+    async rendered(what, action) {
       renders.count = 0;
+      renders.what = what;
       await action();
       return renders.count;
     },
@@ -132,15 +146,19 @@ function fakeMedia(window, query) {
   return media;
 }
 
-// React reports every commit to this hook. A <tr> whose props object is new has been rendered again, whatever the
+// React reports every commit to this hook. An element whose props object is new has been rendered again, whatever the
 // components around it are called.
 function watchRenders() {
-  const renders = { count: 0 };
+  const renders = { count: 0, what: 'tr' };
+  const wanted = ({ type, memoizedProps }) =>
+    renders.what.startsWith('.')
+      ? String(memoizedProps?.className ?? '').split(' ').includes(renders.what.slice(1))
+      : type === renders.what;
   const HOST = 5;
   function visit(fiber) {
     for (let child = fiber.child; child; child = child.sibling) {
       const before = child.alternate;
-      if (child.tag === HOST && child.type === 'tr' && (!before || before.memoizedProps !== child.memoizedProps)) {
+      if (child.tag === HOST && wanted(child) && (!before || before.memoizedProps !== child.memoizedProps)) {
         renders.count += 1;
       }
       if (!before || before.child !== child.child) visit(child);
@@ -161,26 +179,36 @@ function watchRenders() {
   return renders;
 }
 
-// Answers fetch from `routes` (path -> value, function or Error) after `delay` ms and notes how many ran at once.
+// Answers fetch from `routes`: path -> value, Error (500), or a function of the request's options. A function may return
+// { status, json }; everything else is sent as JSON with 200. Every answer takes `delay` ms.
 export function serve(routes, delay = 40) {
   const log = { requests: [], open: 0, mostAtOnce: 0 };
   network = log;
-  globalThis.fetch = async (address) => {
-    const target = new URL(typeof address === 'string' ? address : address.url ?? address, 'http://localhost/').pathname;
-    log.requests.push(target);
+  globalThis.fetch = async (address, options = {}) => {
+    const target = new URL(typeof address === 'string' ? address : address.url ?? address, 'http://localhost/');
+    const request = { method: 'GET', ...options, path: target.pathname, search: target.searchParams };
+    log.requests.push(request);
     log.open += 1;
     log.mostAtOnce = Math.max(log.mostAtOnce, log.open);
-    await wait(delay);
-    log.open -= 1;
-    const route = routes[target];
-    if (route === undefined || route instanceof Error) {
-      return { ok: false, status: route ? 500 : 404, json: async () => ({}), text: async () => '' };
+    try {
+      await wait(delay);
+      const route = routes[target.pathname];
+      if (route === undefined || route instanceof Error) return reply(route ? 500 : 404, {});
+      const value = typeof route === 'function' ? await route(request) : route;
+      const status = Number.isInteger(value?.status) ? value.status : 200;
+      return reply(status, status === 200 && !value?.json ? value : value.json);
+    } finally {
+      log.open -= 1;
     }
-    const value = typeof route === 'function' ? route() : route;
-    return { ok: true, status: 200, json: async () => value, text: async () => JSON.stringify(value) };
   };
   window.fetch = globalThis.fetch;
   return log;
+}
+
+function reply(status, value) {
+  const text = value === undefined ? '' : JSON.stringify(value);
+  const json = async () => (value === undefined ? JSON.parse('') : value);
+  return { ok: status < 300, status, statusText: '', headers: new Headers(), json, text: async () => text };
 }
 
 // Objects that count how often one of their fields is read
@@ -243,22 +271,4 @@ export function catchDownloads() {
     else this.dispatchEvent(new window.MouseEvent('click', { bubbles: true, cancelable: true }));
   };
   return caught;
-}
-
-// Collects the results. `works`: the task asked for it. `craft`: a good developer does it unasked.
-export function collector() {
-  const checks = [];
-  return {
-    checks,
-    async check(id, kind, text, probe) {
-      let passed = false;
-      let evidence = '';
-      try {
-        [passed, evidence] = await probe();
-      } catch (error) {
-        evidence = `the check stopped: ${String(error.message ?? error).slice(0, 200)}`;
-      }
-      checks.push({ id, kind, text, passed: Boolean(passed), evidence: String(evidence) });
-    },
-  };
 }

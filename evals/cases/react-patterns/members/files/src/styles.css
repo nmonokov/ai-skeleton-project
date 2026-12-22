@@ -1,0 +1,8 @@
+body { margin: 0; font: 15px/1.5 system-ui, sans-serif; color: #222; }
+.header { display: flex; gap: 16px; padding: 12px 20px; border-bottom: 1px solid #ddd; }
+main { padding: 20px; }
+.blocked { color: #8a4b00; }
+.backdrop { position: fixed; inset: 0; background: #0006; display: grid; place-items: center; }
+.dialog { background: #fff; padding: 20px; border-radius: 8px; min-width: 320px; }
+.actions { display: flex; gap: 8px; justify-content: flex-end; }
+.error { color: #b3261e; }

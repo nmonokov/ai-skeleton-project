@@ -1,0 +1,6 @@
+body { margin: 0; font: 15px/1.5 system-ui, sans-serif; color: #222; }
+.board { position: relative; width: 1200px; height: 800px; background: #f4f1ea; }
+.note { position: absolute; width: 160px; height: 100px; box-sizing: border-box; padding: 10px; background: #ffe98a; }
+.overview { position: fixed; right: 12px; bottom: 12px; width: 120px; height: 80px; background: #fffc; border: 1px solid #bbb; }
+.dot { position: absolute; width: 16px; height: 10px; background: #d9b200; }
+.error { color: #b3261e; padding: 0 12px; }

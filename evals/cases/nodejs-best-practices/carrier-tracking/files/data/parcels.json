@@ -1,0 +1,5 @@
+[
+  { "id": 1, "trackingCode": "RX 204/7", "createdAt": "2026-01-05T08:30:00Z", "recipient": "Ada Brook", "city": "Berlin", "weightGrams": 1200 },
+  { "id": 2, "trackingCode": "RX2051", "createdAt": "2026-01-31T19:05:00Z", "recipient": "Ivo Lind", "city": "Bonn", "weightGrams": 350 },
+  { "id": 3, "trackingCode": "RX2052", "createdAt": "2026-02-01T07:00:00Z", "recipient": "Mara Quist", "city": "Kiel", "weightGrams": 900 }
+]

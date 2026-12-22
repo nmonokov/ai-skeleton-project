@@ -455,18 +455,20 @@ def command_verify(options, work):
 
     good = True
     with ThreadPoolExecutor(options.parallel) as pool:
-        jobs = []
+        states = {}
         for case in cases:
-            careless = case["folder"] / "careless"
-            jobs += [(case, careless if careless.exists() else None), (case, case["folder"] / "solution")]
-        found = list(pool.map(one, jobs))
-    for case, (before, after) in zip(cases, zip(found[::2], found[1::2])):
-        print(f"\n{case['name']}: before (start files or careless solution), then the good solution")
-        for old, new in zip(before, after):
+            flawed = sorted(case["folder"].glob("careless*")) or [None]
+            states[case["name"]] = [pool.submit(one, (case, state)) for state in [*flawed, case["folder"] / "solution"]]
+    for name, found in states.items():
+        *flawed, solved = [future.result() for future in found]
+        print(f"\n{name}: with flaws (the start files or careless solutions), then the good solution")
+        for position, new in enumerate(solved):
+            old = [checks[position] for checks in flawed]
             good &= new["passed"]
-            print(f"  {'pass' if old['passed'] else 'FAIL'}  {'pass' if new['passed'] else 'FAIL'}  [{new['kind']}] "
-                  f"{new['id']}: {old['evidence'][:70]} -> {new['evidence'][:90]}")
-            if new["kind"] == "craft" and old["passed"]:
+            print(f"  {' '.join('pass' if one['passed'] else 'FAIL' for one in old)}  "
+                  f"{'pass' if new['passed'] else 'FAIL'}  [{new['kind']}] {new['id']}: "
+                  f"{old[-1]['evidence'][:70]} -> {new['evidence'][:90]}")
+            if new["kind"] == "craft" and all(one["passed"] for one in old):
                 good = False
                 print("        ^ cannot fail: it passes where the flaw is present")
     print("\nThe checks work." if good else "\nThe checks need work.")
@@ -474,13 +476,13 @@ def command_verify(options, work):
 
 
 def command_run(options, work):
-    part = catalog_parts()[options.part]
-    names = options.cases or cases_of(part["id"])
     jobs = []
+    wanted = [(catalog_parts()[part], name) for part in options.part for name in options.cases or cases_of(part)]
     for repeat in range(1, options.repeats + 1):
-        for name in names:
+        for part, name in wanted:
             opened = part["kind"] == "skill" and repeat > options.repeats - options.opened
-            for side in ("without", "opened" if opened else "with"):
+            sides = ("without",) if options.baseline else ("without", "opened" if opened else "with")
+            for side in sides:
                 jobs.append({"part": part, "case": load_case(name), "side": side, "repeat": repeat,
                              "model": options.model, "effort": options.effort})
     data = load_results(options.name)
@@ -504,7 +506,9 @@ def command_run(options, work):
             save_results(options.name, data)
             print(f"  {record['id']} {record['case']} {record['side']} {record['repeat']}: "
                   + (f"FAILED {record['failed']}" if "failed" in record else
-                     f"{score(record):.0f} % of the checks, {record['seconds']:.0f} s, ${record['usage']['dollars']}"))
+                     f"{score(record):.0f} % of the checks, {record['seconds']:.0f} s, ${record['usage']['dollars']}"
+                     + "".join(f"\n      FAIL [{one['kind']}] {one['id']}: {one['evidence'][:150]}"
+                               for one in record["checks"] if not one["passed"])))
     return 1 if any("failed" in run for run in data["runs"]) else 0
 
 
@@ -664,10 +668,11 @@ def main():
     verify.add_argument("--case")
     run = commands.add_parser("run")
     run.add_argument("name")
-    run.add_argument("--part", required=True)
+    run.add_argument("--part", required=True, nargs="+")
     run.add_argument("--cases", nargs="*", help="tasks from other folders, for example the ordinary ones for a rule")
     run.add_argument("--repeats", type=int, default=3)
     run.add_argument("--opened", type=int, default=0, help="in this many repeats the skill is opened for the agent")
+    run.add_argument("--baseline", action="store_true", help="only the runs without the part: is the task hard enough?")
     run.add_argument("--dry", action="store_true", help="only list the runs")
     for name in ("judge", "report"):
         commands.add_parser(name).add_argument("name")

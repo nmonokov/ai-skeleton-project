@@ -111,11 +111,11 @@ await check('refresh', 'works', 'Refresh shows changed tickets, and the search f
 
 // What was slow
 await check('tick-cost', 'craft', 'One tick renders a few rows, not all', async () => {
-  const rows = await page.rowsRendered(() => page.click(tick(page.rows()[3])));
+  const rows = await page.rendered('tr', () => page.click(tick(page.rows()[3])));
   return [tick(page.rows()[3]).checked && rows <= TICKETS / 10, `${rows} of ${TICKETS} rows`];
 });
 await check('resize-cost', 'craft', 'Dragging the window edge renders no rows while the layout stays the same', async () => {
-  const rows = await page.rowsRendered(async () => {
+  const rows = await page.rendered('tr', async () => {
     for (const width of [1190, 1180, 1170, 1160, 1150]) await resize(width);
   });
   return [rows <= TICKETS / 10, `${rows} rows during 5 steps`];
