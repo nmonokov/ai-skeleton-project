@@ -65,7 +65,8 @@ all pairs are flipped in every combination and the outcomes counted.
 | **no difference** | Less than 10 points either way and between 30 % and 70 % of the pairs. |
 | **unclear** | Everything else. Repeat once more; if it stays unclear, the part does not clearly help. |
 
-- Five pairs that all agree are the least that can reach 0.10. Four pairs never give a verdict: a pilot tests the method.
+- Five pairs that all agree are the least that can reach 0.10. Fewer give no verdict: a pilot tests
+  the method.
 - With about 35 parts, three or four would pass by luck. So "helps" and "hurts" are confirmed by a second round of new
   runs before anybody acts on them.
 - A part that helps has a price: the change in tokens and time stands beside the word.

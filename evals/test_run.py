@@ -8,7 +8,7 @@ from unittest import mock
 
 import run
 
-SKILL = {"id": "tidy", "kind": "skill", "path": "skills/tidy", "requires": []}
+SKILL = {"id": "stop-slop", "kind": "skill", "path": "skills/stop-slop", "requires": []}
 
 
 def tool_use(name, **values):
@@ -29,7 +29,7 @@ class Verdict(unittest.TestCase):
         self.assertEqual(run.verdict([-15, -20, -10, -15, -25, -10], [0] * 6, ["tie"] * 6), "hurts")
 
     def test_four_pairs_never_prove_anything(self):
-        self.assertEqual(run.verdict([40] * 4, [0] * 4, ["with"] * 4), "unclear")
+        self.assertEqual(run.verdict([40] * 4, [0] * 4, ["with"] * 4), "too few pairs for a verdict")
 
     def test_better_craft_that_breaks_the_task_is_no_help(self):
         self.assertNotEqual(run.verdict([15] * 6, [-5] * 6, ["with"] * 6), "helps")
@@ -45,7 +45,7 @@ class Judge(unittest.TestCase):
         self.assertEqual(run.pair_winner([{"winner": "with"}, {"winner": "tie"}]), "tie")
 
     def test_the_answer_is_mapped_back_from_the_random_order(self):
-        pair = {"part": SKILL, "case": "react-best-practices/orders-page", "with": {"diff": "made with tidy"},
+        pair = {"part": SKILL, "case": "react-best-practices/orders-page", "with": {"diff": "made with stop-slop"},
                 "without": {"diff": "plain"}}
         for swapped, winner in ((False, "with"), (True, "without")):
             with tempfile.TemporaryDirectory() as folder, mock.patch.object(run, "call_claude") as call:
@@ -53,7 +53,7 @@ class Judge(unittest.TestCase):
                     "winner": "A", "score_a": 8, "score_b": 5, "reasoning": ""}}], "", 1)
                 answer = run.judge_once(pair, swapped, Path(folder), "m", "low")
             self.assertEqual((answer["winner"], answer[f"score_{winner}"]), (winner, 8))
-            self.assertNotIn("tidy", call.call_args.args[1])
+            self.assertNotIn("stop-slop", call.call_args.args[1])
 
 
 class Isolation(unittest.TestCase):
@@ -70,12 +70,21 @@ class Isolation(unittest.TestCase):
 
     def test_opened_and_outside_are_seen_in_the_transcript(self):
         project = Path("C:/work/runs/1/project") if os.name == "nt" else Path("/work/runs/1/project")
-        events = [tool_use("Skill", skill="tidy"), tool_use("Read", file_path=f"{project}/.claude/skills/tidy/a.md"),
+        events = [tool_use("Skill", skill="stop-slop"),
+                  tool_use("Bash", command="cd .claude/skills/stop-slop/references && cat phrases.md"),
+                  tool_use("Write", file_path=f"{project}/a.mjs", content="fetch('http://localhost/x')"),
                   tool_use("Read", file_path="../../2/project/x.js")]
         opened, read, outside = run.look_into(events, SKILL, project)
         self.assertTrue(opened)
-        self.assertEqual(read, ["a.md"])
+        self.assertEqual(read, ["phrases.md"])
         self.assertEqual(outside, ["Read ../../2/project/x.js"])
+
+    def test_the_home_folder_does_not_reach_the_results(self):
+        with tempfile.TemporaryDirectory() as folder, mock.patch.object(run, "RESULTS", Path(folder)):
+            run.save_results("x", {"runs": [str(Path.home() / "a"), (Path.home() / "b").as_posix()], "judgements": []})
+            text = run.results_file("x").read_text(encoding="utf-8")
+        self.assertNotIn(Path.home().name, text)
+        self.assertEqual(text.count("~"), 2)
 
     def test_both_sides_of_an_agent_test_differ_only_in_the_role_text(self):
         part = run.catalog_parts()["reviewer"]

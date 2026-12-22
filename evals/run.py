@@ -59,6 +59,8 @@ JUDGE_SCHEMA = {
 SCORE_STEP = 10
 JUDGE_SHARE = 0.70
 CHANCE = 0.10
+FEWEST_PAIRS = 5  # fewer cannot reach CHANCE even if all agree
+TOO_EASY = 90
 
 
 # --- parts and cases -------------------------------------------------------------------------------------------------
@@ -236,21 +238,27 @@ def tool_calls(events):
 
 
 def look_into(events, part, project):
-    """Whether the part was opened, and whether the run left its folder."""
-    opened, read, outside = False, [], []
-    marker = f"skills/{Path(part['path']).name}/" if part["kind"] == "skill" else None
+    """Whether the part was opened, which of its files were read, and which paths outside its folder the run used."""
+    source = CATALOG / part["path"]
+    names = {path.name for path in source.rglob("*.md")} if part["kind"] == "skill" else set()
     home = str(project).replace("\\", "/").lower()
+    opened, read, outside = False, set(), set()
     for name, values in tool_calls(events):
-        text = json.dumps(values, ensure_ascii=False).replace("\\\\", "/")
-        if name == "Skill" and part["id"] in text:
+        if name == "Skill" and part["id"] in str(values.get("skill")):
             opened = True
-        if marker and name in ("Read", "Bash", "Grep") and marker in text:
-            read.append(text.split(marker, 1)[1].split('"')[0].split(" ")[0])
-        for found in re.findall(r"(?:[A-Za-z]:/|/[a-z]/|~/|\.\./)[^\s\"']*", text):
-            path = re.sub(r"^/([a-z])/", r"\1:/", found.lower())
-            if not path.startswith(home) and name in ("Read", "Write", "Edit", "Glob", "Grep"):
-                outside.append(f"{name} {found}")
-    return opened or any(one.startswith("SKILL.md") for one in read), read, outside
+        paths = [str(values[field]) for field in ("file_path", "path") if values.get(field)]
+        if name == "Glob":
+            paths.append(values.get("pattern", ""))
+        command = values.get("command", "") if name == "Bash" else ""
+        if names and any(f"skills/{source.name}" in text.replace("\\", "/") for text in [command, *paths]):
+            wanted = re.findall(r"[\w-]+\.md", " ".join([command, *paths]))
+            read |= names & set(wanted)
+        paths += re.findall(r"[^\s\"']*(?:\.claude/(?:projects|CLAUDE)|/catalog/)[^\s\"']*", command.replace("\\", "/"))
+        for path in paths:
+            path = path.replace("\\", "/")
+            if re.match(r"[A-Za-z]:|/|~|\.\./", path) and not path.lower().startswith(home):
+                outside.add(f"{name} {path}")
+    return opened or "SKILL.md" in read, sorted(read - {"SKILL.md"}), sorted(outside)
 
 
 def arm_of(part, side):
@@ -289,7 +297,6 @@ def one_run(job, work):
         "agents": sorted(map(str, start.get("agents") or [])),
         "mcp": [server.get("name") for server in start.get("mcp_servers") or []],
         "instructions": loaded_instructions(folder, project), "reply": reply,
-        "limits": [event.get("rate_limit_info") for event in events if event.get("type") == "rate_limit_event"][-1:],
     }
     if usage["failed"] or not events:
         record["failed"] = usage["failed"] or errors[-300:]
@@ -378,6 +385,8 @@ def chance(differences):
 
 def verdict(score_differences, works_differences, winners):
     """The words of README.md, "What the words mean". `winners`: "with", "without" or "tie" per pair."""
+    if len(winners) < FEWEST_PAIRS:
+        return "too few pairs for a verdict"
     points = statistics.fmean(score_differences)
     works = statistics.fmean(works_differences)
     votes = [{"with": 1, "without": -1, "tie": 0}[winner] for winner in winners]
@@ -407,8 +416,15 @@ def load_results(name):
 
 
 def save_results(name, data):
+    """The results go into a public repository: the user's home folder is cut out of every path."""
     RESULTS.mkdir(exist_ok=True)
-    results_file(name).write_text(json.dumps(data, indent=1, ensure_ascii=False) + "\n", encoding="utf-8", newline="\n")
+    text = without_home(json.dumps(data, indent=1, ensure_ascii=False) + "\n")
+    results_file(name).write_text(text, encoding="utf-8", newline="\n")
+
+
+def without_home(text):
+    home = r"(?:[A-Za-z]:|/[a-z])?" + "".join(r"(?:\\{1,2}|/)" + re.escape(part) for part in Path.home().parts[1:])
+    return re.sub(home, "~", text, flags=re.I)
 
 
 def require_login():
@@ -541,9 +557,22 @@ def unequal(data):
     return found
 
 
+def read_again(data, work):
+    """The transcripts stay in the work folder: a better reading of them needs no new runs."""
+    parts = catalog_parts()
+    for run in data["runs"]:
+        folder = work / "runs" / run["id"]
+        if (folder / "transcript.jsonl").exists():
+            events = [json.loads(line) for line in (folder / "transcript.jsonl").read_text(encoding="utf-8").splitlines()]
+            opened, run["read"], run["outside"] = look_into(events, parts[run["part"]], folder / "project")
+            run["opened"] = opened or run["side"] == "opened"
+
+
 def command_report(options, work):
     data = load_results(options.name)
-    text = report_text(options.name, data)
+    read_again(data, work)
+    save_results(options.name, data)
+    text = without_home(report_text(options.name, data))
     (RESULTS / f"{options.name}.md").write_text(text, encoding="utf-8", newline="\n")
     print(text)
     return 0
@@ -570,6 +599,10 @@ def report_text(name, data):
                   f"without, {winners.count('tie')} equal."]
         if pairs[0]["part"]["kind"] == "skill" and installed:
             lines.append(f"- Opened without being told to: {sum(run['opened'] for run in installed)} of {len(installed)}.")
+        for case in sorted({p["case"] for p in pairs}):
+            group = [(p, winner) for p, winner in zip(pairs, winners) if p["case"] == case]
+            if all(score(p["without"]) >= TOO_EASY and winner == "tie" for p, winner in group):
+                lines.append(f"- {case} is too easy: Claude does it as well without the part.")
         lines += ["", "| | without | with | change |", "|---|---|---|---|"]
         for label, value, digits in MEASURES:
             left = statistics.fmean(value(p["without"]) for p in pairs)
