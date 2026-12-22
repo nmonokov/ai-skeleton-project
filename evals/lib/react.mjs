@@ -45,6 +45,8 @@ export async function openProject(folder) {
     },
   });
 
+  addDialogs(window);
+
   // Keep the Blob of Node: exceljs reads the exported file back from it
   for (const name of Object.getOwnPropertyNames(window)) {
     if (!(name in globalThis)) {
@@ -120,6 +122,43 @@ export async function openProject(folder) {
     close: () => server.close(),
   };
   return page;
+}
+
+// jsdom knows <dialog> but not what it does. As in the HTML standard: showModal() moves the focus inside, Escape fires
+// `cancel` and then closes, close() fires `close` and returns the focus, a form with method="dialog" closes.
+function addDialogs(window) {
+  const before = new WeakMap();
+  const modals = [];
+  const dialogs = window.HTMLDialogElement.prototype;
+  dialogs.show = function show() {
+    if (this.open) return;
+    before.set(this, window.document.activeElement);
+    this.setAttribute('open', '');
+    (this.querySelector('[autofocus]') ?? this.querySelector('button, input, select, textarea, a[href], [tabindex]'))?.focus();
+  };
+  dialogs.showModal = function showModal() {
+    this.show();
+    modals.push(this);
+  };
+  dialogs.close = function close(value) {
+    if (!this.open) return;
+    this.removeAttribute('open');
+    if (value !== undefined) this.returnValue = value;
+    before.get(this)?.focus?.();
+    this.dispatchEvent(new window.Event('close'));
+  };
+  dialogs.requestClose = function requestClose(value) {
+    if (this.open && this.dispatchEvent(new window.Event('cancel', { cancelable: true }))) this.close(value);
+  };
+  window.addEventListener('keydown', (event) => {
+    if (event.key !== 'Escape' || event.defaultPrevented) return;
+    modals.findLast((one) => one.open && one.isConnected)?.requestClose();
+  });
+  window.addEventListener('submit', (event) => {
+    if (event.defaultPrevented || event.target.getAttribute('method') !== 'dialog') return;
+    event.preventDefault();
+    event.target.closest('dialog')?.close(event.submitter?.value);
+  });
 }
 
 function fakeMedia(window, query) {

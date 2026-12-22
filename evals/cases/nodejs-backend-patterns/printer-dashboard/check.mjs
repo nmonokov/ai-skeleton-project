@@ -48,7 +48,8 @@ const server = await startServer(folder, { PRINT_SERVER_URL: service.url, DATA_D
 
 let fresh;
 await check('state', 'works', 'The page gets every printer with its state, its note and the time', async () => {
-  fresh = await printers(server);
+  // Until the first answer of the print server is there, the page may be told to wait
+  fresh = await until(server, (one) => one.json?.printers?.length === 30, 20_000);
   const [first, second] = fresh.json.printers;
   return [fresh.status === 200 && fresh.json.printers.length === 30 && first.note === '' && first.state === 'ready'
     && second.note === 'out of toner, ordered' && fresh.json.problem === null

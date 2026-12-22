@@ -635,7 +635,8 @@ def report_text(name, data):
             lines.append(f"- Opened without being told to: {sum(run['opened'] for run in installed)} of {len(installed)}.")
         for case in sorted({p["case"] for p in pairs}):
             group = [(p, winner) for p, winner in zip(pairs, winners) if p["case"] == case]
-            if all(score(p["without"]) >= TOO_EASY and winner == "tie" for p, winner in group):
+            gained = sum(score(p["with"]) - score(p["without"]) for p, winner in group) > 0
+            if not gained and all(score(p["without"]) >= TOO_EASY and winner == "tie" for p, winner in group):
                 lines.append(f"- {case} is too easy: Claude does it as well without the part.")
         lines += ["", "| | without | with | change |", "|---|---|---|---|"]
         for label, value, digits in MEASURES:

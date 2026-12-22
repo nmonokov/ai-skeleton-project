@@ -37,9 +37,9 @@ home folder has one: name a folder outside it. A stopped `run` or `judge` goes o
 | `lib/` | shared by the checks |
 | `results/` | raw numbers as `.json`, the report as `.md` |
 
-Built so far: the comparison for skills, rules and agents, and two tasks for `react-best-practices`. Not built: the short
-runs that only ask whether a skill is opened, the token count of a rule, the setup for the harness parts, and the tasks
-for the other parts.
+Built so far: the comparison for skills, rules and agents, and tasks for the four React and Node.js skills; their result is
+in [results/four-skills.md](results/four-skills.md). Not built: the short runs that only ask whether a skill is opened,
+the token count of a rule, the setup for the harness parts, and the tasks for the other parts.
 
 ## One comparison
 
@@ -75,6 +75,10 @@ all pairs are flipped in every combination and the outcomes counted.
 **Tasks that are too easy.** If every run without the part passes at least 90 % of the checks and the judge sees ties,
 the task cannot show a gain, only a loss. It is replaced by a harder one. If two harder ones end the same way, that is the
 finding: Claude already does this without the part.
+
+**The cheap way.** `run --baseline` does every task once without the part. Only tasks in which something is missed go on to
+the comparison. This favours the part: it is compared where it has a chance. A part without such a task was not shown to
+be harmless, only to be unnecessary there.
 
 ## Skills, rules, agents, harness
 
@@ -116,6 +120,9 @@ hand that the script owns.
 - Some tasks hold a trap: a place where following the part blindly breaks something. Without one, harm stays invisible.
 - `verify` proves that the checks bite: every check passes on the good solution, and every craft check fails where the
   flaw is present.
+- A failed check is read in the code before it is believed. If the check is wrong, for example because the simulated
+  browser lacks something, it is repaired, proven again with `verify`, and `check <name>` applies it to the kept runs of
+  both sides. What a check asks for does not change after the runs.
 - Where only a person can judge (prose, mockups, game design), code checks the facts and the judge does the rest.
 
 ## How the runs are kept apart
