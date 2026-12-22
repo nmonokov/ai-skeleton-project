@@ -24,6 +24,7 @@ DEFAULTS = {
         "task_lines": 120,
         "goal_lines": 5,
         "context_links": 10,
+        "details_lines": 40,
         "steps": 7,
         "acceptance": 7,
         "progress_lines": 25,

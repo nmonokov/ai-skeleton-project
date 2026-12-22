@@ -124,7 +124,7 @@ class Project:
 
 def is_live(document):
     if document.kind == "task":
-        return document.folder in ("planned", "in-progress", "blocked")
+        return document.folder in documents.UNFINISHED
     if document.kind == "issue":
         return document.folder == "open"
     return document.kind == "knowledge" or document.get("status") != "absorbed"

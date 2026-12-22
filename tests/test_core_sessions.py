@@ -204,11 +204,27 @@ class Sessions(ProjectTest):
         self.ok(self.root, "issue", "close", "I-0002", "--resolution", "A lamp was off")
         found = self.ok_json(self.root, "context", self.new_task())
         self.assertEqual([item["path"] for item in found["first"]],
-                         ["project/tasks/planned/T-0001-second-factor.md", "project/knowledge/account/mfa.md", "project/knowledge/cart/total.md"])
+                         ["project/tasks/planned/T-0001-second-factor.md", "src/auth.py", "project/knowledge/account/mfa.md",
+                          "project/knowledge/cart/total.md"])
         self.assertEqual([item["path"] for item in found["open"]], ["project/issues/open/I-0001-slow.md"])
         self.assertEqual([item["path"] for item in found["second"]], ["project/issues/closed/I-0002-dark.md"])
         self.assertIn("Open issues of the domain, to know about:\n- project/issues/open/I-0001-slow.md: Slow (minor)",
                       self.ok(self.root, "context", "T-0001"))
+
+    def test_context_lists_everything_the_task_names(self):
+        self.new_page(self.root, "cart/total", "totals")
+        git(self.root, "add", "-A")
+        git(self.root, "commit", "--quiet", "-m", "page")
+        document = self.ok_json(self.root, "discovery", "new", "--category", "Ideas", "--title", "Codes", "--summary", "s")["path"]
+        self.new_task("Make codes", "account", "--touches", "src/codes.py")
+        task = self.new_task("Ask", "account", "--context", "[[discovery/ideas/codes]]: rules 2 and 5", "--context",
+                             "[[cart/total]]", "--context", "`src/codes.py`", "--context", "https://example.org/totp",
+                             "--depends-on", "T-0001")
+        self.assertEqual(self.ok(self.root, "context", task).split("\n\n")[0].split("\n"), [
+            "Read first:", "- project/tasks/planned/T-0002-ask.md: Ask (the task)", "- src/auth.py (named in Context)",
+            f"- {document}: Codes (named in Context): rules 2 and 5",
+            "- project/knowledge/cart/total.md: totals (named in Context)",
+            "- src/codes.py (named in Context, does not exist yet)", "- https://example.org/totp (named in Context)"])
 
     def test_snapshot_shows_the_state_of_the_branch(self):
         identifier = self.new_task("Second factor", "account", "--step", "Test it")

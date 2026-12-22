@@ -38,6 +38,11 @@ class Planning(ProjectTest):
         self.ok(self.root, "task", "new", "--title", "Звук корзины", "--domain", "cart", "--kind", "feature", "--body", "-",
                 "--from", document, stdin=body)
         self.assertIn("tasks: [T-0001]", (self.root / document).read_text(encoding="utf-8"))
+        self.assertIn("## Context\n\n- [[discovery/ideas/sound]]\n- `src/cart.py`\n\n## Steps", self.document(self.root, "T-0001"))
+        self.new_task("Louder", "cart", "--from", document, "--context", "[[discovery/ideas/sound]]: rule 2")
+        self.assertEqual(self.document(self.root, "T-0002").count("[[discovery/ideas/sound]]"), 1)
+        self.new_task("Softer", "cart", "--from", document, "--context", f"`{document}`: rule 3")
+        self.assertNotIn("[[discovery", self.document(self.root, "T-0003"))
         self.assertTrue((self.root / "project/tasks/planned/T-0001-звук-корзины.md").exists())
         self.assert_valid(self.root)
         self.assert_clean(self.root)
@@ -46,8 +51,8 @@ class Planning(ProjectTest):
         document = self.ok_json(self.root, "discovery", "new", "--category", "Ideas", "--title", "Sound", "--summary", "s")
         path = document["path"]
         self.write(self.root, path, (self.root / path).read_text(encoding="utf-8") + "\nMore.\n")
-        options = ("task", "new", "--title", "X", "--domain", "cart", "--kind", "fix", "--goal", "g", "--context", "`a`",
-                   "--step", "s", "--accept", "a")
+        options = ("task", "new", "--title", "X", "--domain", "cart", "--kind", "fix", "--goal", "g", "--context",
+                   "`src/`", "--step", "s", "--accept", "a")
         self.assertIn("uncommitted changes", self.refused(self.root, *options, "--from", path))
         git(self.root, "commit", "--quiet", "-am", "more")
         git(self.root, "switch", "--quiet", "-c", "side")
@@ -66,6 +71,21 @@ class Planning(ProjectTest):
         self.assertIn("- [ ] It is fast", rest)
         self.assertIn(f"depends_on: [{first}]", rest)
         self.assertIn("waits for T-0001", self.refused(self.worktree("w"), "task", "claim", second))
+        self.assert_valid(self.root)
+
+    def test_split_moves_details(self):
+        body = ("## Goal\n\nCodes.\n\n## Context\n\n- `src/auth.py`\n\n## Details\n\n| Code | Lives |\n|---|---|\n| mail | 10 min |\n\n"
+                "- Six digits\n- Five tries,\n  then a new code\n\n## Steps\n\n- [ ] Send\n- [ ] Check\n- [ ] Lock\n\n"
+                "## Acceptance\n\n- [ ] It arrives\n- [ ] It locks\n")
+        self.ok(self.root, "task", "new", "--title", "Codes", "--domain", "account", "--kind", "feature", "--body", "-", stdin=body)
+        split = ("task", "split", "T-0001", "--goal", "g")
+        self.assertIn('"Details" has 3 entries', self.refused(self.root, *split, "--title", "x", "--steps", "3", "--details", "4",
+                                                              "--accept", "a"))
+        self.assertNotIn("note:", self.ok(self.root, *split, "--title", "Lock", "--steps", "3", "--acceptance", "2", "--details", "3"))
+        self.assertIn("| mail | 10 min |\n\n- Six digits\n\n## Steps", self.document(self.root, "T-0001"))
+        self.assertIn("## Details\n\n- Five tries,\n  then a new code\n\n## Steps", self.document(self.root, "T-0002"))
+        self.assertIn("note: Details stayed in T-0001", self.ok(self.root, *split, "--title", "Check", "--steps", "2", "--accept", "a"))
+        self.assertNotIn("## Details", self.document(self.root, "T-0003"))
         self.assert_valid(self.root)
 
 

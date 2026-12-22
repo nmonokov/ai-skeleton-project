@@ -17,8 +17,8 @@ research, compare, sketch, write documents and make whatever files the topic nee
 2. Use the agents that CLAUDE.md lists for discovery or for both phases. Give each one question or one piece.
 3. If `where` named a discovery document on this topic, continue that one. Otherwise create one with
    `python harness discovery new --category "<category>" --title "..." --summary "..."`, then edit its text. Write down
-   what was found, which files exist and what is still open. What is decided stays here until it is built; then it moves
-   to a knowledge page.
+   what was found, which files exist and what is still open. The rule `harness` says how long it lives and when a
+   knowledge page takes over. Number rules that several tasks will need, so that a task can name them.
 4. Show the owner the files you made before you call them done.
 5. Commit each finished piece by path: `git add <path>`, then `git commit -m "<what it is>" -- <path>`. This works at
    any time, also while tasks run.
@@ -39,11 +39,21 @@ research, compare, sketch, write documents and make whatever files the topic nee
 2. Bring the owner the list of tasks and every question that changes the work.
 3. File each task in that order, so that `--depends-on` can name an ID that exists:
    `python harness task new --from <document> --title "..." --domain <domain> --kind feature --body -`. The body is the
-   text of the sections Goal, Context, Steps and Acceptance; `--help` lists the options for the header.
-4. Set `status: refined` in the document. The task that builds the last part of it sets `absorbed`.
+   text of the sections Goal, Context, Details, Steps and Acceptance; `--help` lists the options for the header.
+   - **Context**: each entry starts with what to read, `[[domain/page]]`, `[[discovery/<category>/<name>]]` or a path in
+     backticks, and goes on with the part that matters: "rules 2 and 5". The build session reads this list and no more.
+     A file or page that an earlier task will make is named by its path; `touches` of that task cover it.
+   - **Details**, optional: numbers, rules, states and edge cases of this task alone. What several tasks share stays in
+     the document.
+4. Let a fresh subagent read a task that other tasks build on, or one with many rules or states. Tell it only: "You will
+   build T-0012. Run `python harness context T-0012`, read what it lists, change nothing, and list every place where you
+   would have to guess, and every contradiction." It finds what you no longer see. Settle each point in the task or the
+   document; what changes the product goes to the owner.
+5. Set `status: refined` in the document once everything in it that will be built is cut into tasks. As a `draft` it
+   stays open for more.
 
-A task must stand without this conversation: the session that builds it sees the task and its links, nothing else. The
-thinking is done here, so that the task needs no long talk.
+A task must stand without this conversation: the session that builds it sees the task and what its Context names, nothing
+else. If it would have to guess a number or a rule, the task is not ready.
 
 ## Hand-off
 

@@ -146,11 +146,17 @@ Limits live in `harness.json`; these are the defaults.
 | Section | Limit | Present |
 |---|---|---|
 | Goal | 5 lines | always |
-| Context | 10 links to knowledge pages or code | always |
+| Context | 10 links to knowledge pages, discovery documents or files, each with the part that matters | always |
+| Details | 40 lines: numbers, rules, states and edge cases of this task alone | optional |
 | Steps | 7 checkboxes; more means `task split` | always |
 | Acceptance | 7 checkable statements | always |
 | Progress | 25 lines, overwritten each time | only in progress or blocked |
 | Result | 15 lines: what changed, commits, knowledge pages | only completed |
+
+What Context names has to exist, or a task named in `depends_on` creates it first: its `touches` cover the file. If only
+another unfinished task would create it, `check` warns and names that task. What several tasks share stays in the
+discovery document they were cut from; `Details` holds the rest, so that the session that builds the task has to guess
+nothing.
 
 **Issue** (40 lines). Header: `id`, `title`, `domain`, `severity`, `found_in`. Sections: Problem, Evidence,
 Why not fixed now; Resolution once closed.
@@ -163,7 +169,9 @@ Why not fixed now; Resolution once closed.
 | backlog | Nice to have; may be canceled |
 
 **Discovery document** (400 lines). Header: `title`, `summary`, `status` (draft, refined, absorbed), `domain`, `tasks`.
-Free sections. It is never the truth about the project: what is decided and built moves to a knowledge page.
+Free sections. Tasks link to it as `[[discovery/<category>/<name>]]`. It is never the truth about the project: what is
+built is described in a knowledge page. The rule `harness` says how long a document stays whole and who corrects it. When
+its last task is finished, the harness sets `absorbed`, unless the document is still a `draft` that may be cut further.
 
 **Knowledge page** (150 lines). Header: `title`, `summary`, `domain`, `owns`, `sources` (code paths), `tasks`. Sections:
 What it is, How it works, Reuse (snippets with their source path), Decisions (current ones only, one line of reason
@@ -180,7 +188,8 @@ The knowledge base is what a fresh session trusts, so the script protects it fro
   lists the discovery documents on the topic as well, so that no second one is started.
 - **`kb new` refuses a near-duplicate** and names the page to extend, also when the title only builds on a term that a
   page of the domain owns ("Password storage" and "password"). `--distinct "<reason>"` is for topics that do differ.
-- **Copied text is an error**: `check` compares paragraphs across live documents.
+- **Copied text is an error**: `check` compares paragraphs across live documents. The exception is a discovery document
+  that was cut into tasks. It stays whole for the later ones, so the pages of the first ones may say the same.
 - **Stray documents are an error**: a `.md` file outside the allowed places fails `check`.
 
 ## 7. Harness commands
@@ -193,7 +202,7 @@ repeated command leaves the project intact.
 | `next` | Says what to continue: this session's task, then an abandoned one, then the first planned one that is not blocked |
 | `task new / split / claim / progress / block / unblock / release / cancel / complete` | Moves a task through its life |
 | `issue new / close` | Refuses an issue without severity and the reason the current task cannot solve it; shows similar open ones |
-| `context T-0012` | Prints the minimum reading list for a task |
+| `context T-0012` | Prints the minimum reading list for a task: everything its Context names, then the pages of its domain |
 | `where "<fact>"`, `kb new / confirm` | Finds the page that owns a topic and the discovery documents about it, creates a page, or says that one is still true |
 | `discovery new` | Creates a document of a category other than Tasks |
 | `category add`, `session open / prompt / handoff` | Manages categories and sessions: numbers, titles, briefs, hand-off. `open --start` starts one from the terminal |
@@ -210,7 +219,8 @@ repeated command leaves the project intact.
 1. `claim` takes a lock shared by all worktrees and checks dependencies and overlaps with tasks in progress.
 2. It moves the file to `in-progress/`, records the branch and commits that to `main`. Two sessions cannot claim the
    same task: the second is refused.
-3. `context` lists the knowledge pages of the task's domain and of the domains it links to. Those are read first.
+3. `context` lists what the task's Context names, with the words beside it, then the knowledge pages of its domain and of
+   the domains it links to. Those are read first.
 4. Completed tasks and closed issues of the domain are the second tier, opened only when the pages lack the answer. If
    the second tier lacks it too, the session tells the owner and does not invent one. Open issues of the domain are
    listed apart, to know about.
@@ -228,14 +238,20 @@ repeated command leaves the project intact.
    `closed/`, meet all rules of sections 5 and 6.
 6. The check commands of the project pass.
 
+Point 5 looks at the later tasks as well: a file that this task was to create, and that one of them names in Context, has
+to be there now.
+
 Then these documents are written, `MASTER.md` and `CONTENTS.md` are generated, and the branch merges into `main`, which
 is pushed if `push` is on. Other sessions are told that `main` moved.
 
-### Why a task is small
+### Why a task has this size
 
-The rule `harness` says how big a task is, and README explains it for people. The reason: a task that fits one prompt
-ends long before the context is full. One that needs a long conversation was not ready, and that thinking belongs to
-discovery.
+The rule `harness` defines the size of a task, and README explains it for people. The reasons:
+
+- One session carries it to the end, so it has to fit into one context with room to spare. A whole feature does not.
+- At its end there is something to try. A tiny step has nothing to show, and each task costs a claim, a review and a merge.
+- It needs no conversation, because the thinking was done in discovery and stands in the document and in `Details`. The
+  limits on steps and statements keep a task from growing; they say nothing about how much code a step takes.
 
 A second session for a task is the exception, for one that turned out bigger. A session that cannot finish writes
 Progress (done, state of the work, next action, open questions) and commits. The next session runs `next` and continues
@@ -357,10 +373,10 @@ shows "no data" where it cannot.
 
 ## 12. Leaving discovery
 
-A task enters `project/tasks/planned/` only through the validator: a registered domain, a goal, up to 7 steps,
-acceptance statements and a filled Context section. What the implementer must read is expected there as links; the
-script checks only that the section is not empty. A session that later claims it needs nothing from the discovery
-conversation.
+A task enters `project/tasks/planned/` only through the validator: a registered main domain, a goal, up to 7 steps,
+acceptance statements and a Context whose links and paths exist. `task new --from <document>` puts the document into
+Context by itself. The script cannot see whether a number or a rule is missing. Whoever wrote the task hardly sees it
+either, so a fresh subagent reads the important ones and lists where it would have to guess. A session that later claims the task needs nothing from the discovery conversation.
 
 ## 13. Catalog
 

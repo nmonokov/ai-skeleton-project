@@ -2,8 +2,11 @@
 
 An online shop for used books. Every book is one copy: once it is sold, it is gone.
 
-Python 3.12, standard library only. `shop/` holds the logic without a web framework; the pages come later, see the plan.
-Run the tests with `python -m unittest discover -s tests`. Money is a whole number of cents everywhere.
+Python 3.12, standard library only, no web framework. `python -m shop` opens the shop on this computer with a few sample
+books. `python -m unittest discover -s tests` runs the tests. Money is a whole number of cents everywhere.
+
+`shop/__main__.py` speaks HTTP and calls `Shop.answer` in `shop/app.py`, which picks the route. The domains have a module
+each and get the database from `shop/store.py`. `shop/pages.py` makes all HTML.
 
 The way of working is in `.claude/rules/harness.md`: where the truth is, what `python harness` owns, how sessions divide the
 work.

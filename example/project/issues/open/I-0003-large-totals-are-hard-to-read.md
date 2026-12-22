@@ -4,17 +4,17 @@ title: Large totals are hard to read
 domain: cart
 severity: backlog
 found_in: T-0002
-created: 2026-12-22T04:02:53+02:00
+created: 2026-12-22T10:45:49+02:00
 ---
 
 ## Problem
 
-A total of 1234567 cents is shown without a separator between the thousands.
+A total of 1240 euros is shown as "1240.00 €", without a separator between the thousands.
 
 ## Evidence
 
-`total_cents` returns the bare number, and nothing formats it.
+`price` in `shop/pages.py` writes the bare number.
 
 ## Why not fixed now
 
-No page shows a total yet; the format belongs to the first one that does.
+Point or comma depends on the reader's language, and nobody has decided yet which languages the shop speaks.

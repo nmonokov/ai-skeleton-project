@@ -24,39 +24,61 @@ at. Never judge code you have not opened: cite `file:line`. Say "missing" about 
 
 1. List what the document leaves undecided. An open question that changes the work goes to the owner first; a task never
    hides one.
-2. Cut along results a person can check, not along layers. Each task leaves the project working.
-3. Each task has the size that `.claude/rules/harness.md` describes, one domain registered in `harness.json`, and leaves
-   nothing to discuss. Bigger means two tasks; a part that still needs a long talk goes back to discovery.
-4. Acceptance is what a command or a person can check: "a wrong code shows an error and keeps the form filled", never
-   "works well".
-5. Context holds only what the implementer must read, at most 10 links. Name the page or file; do not retell it.
-6. Order by `depends_on`. It holds task IDs; for a task not filed yet, name it by title beside the block. Two tasks that can
+2. How a library, a service or a device behaves is unknown until someone has seen it here: in the installed source, in
+   its documentation or in a trial. Unverified knowledge is an open question for the first task that needs it, or a small
+   task of kind `exploration` when the plan depends on the answer. It never stands in `Details` as a fact.
+3. Cut along results a person can try, not along layers. Each task leaves the project working. The rule
+   `.claude/rules/harness.md` says how big a task is and how to see that it is too big or too small.
+4. The main domain is registered in `harness.json`. A slice may need files of other domains; `touches` names them all.
+5. Context holds only what the implementer must read, at most 10 entries. Start each with the page, document or file, then
+   say which part: "rules 2 and 5". Do not retell it.
+6. `Details` holds what this task alone needs so that a fresh session guesses nothing: numbers with units, rules, states,
+   what happens at the edges. What several tasks need stays in the discovery document. That includes what neighbouring
+   tasks must agree on: signatures, units and signs, start values, who calls whom and in which order.
+7. Acceptance is what a command or a person can check: "a wrong code shows an error and keeps the form filled", never
+   "works well". One check per statement. What only a person can judge starts with `By hand:` and names a place in the
+   product that will exist by then.
+8. Order by `depends_on`. It holds task IDs; for a task not filed yet, name it by title beside the block. Two tasks that can
    run at the same time do not touch the same files.
 
 Return each task in this form, with goals of at most 5 lines:
 
 ```markdown
 ---
-title: Hold a copy while it is in a cart
-domain: cart
+title: Tell a visitor when a wanted title comes in
+domain: account
 kind: feature
-milestone: first sale
-depends_on: []
-touches: ["shop/cart.py", "tests/test_cart.py"]
+milestone: later
+depends_on: [T-0007]
+touches: ["shop/wishes.py", "shop/app.py", "shop/pages.py", "shop/store.py", "tests/test_wishes.py"]
 ---
 
 ## Goal
-A copy in one cart cannot be put into another.
+A visitor who finds nothing leaves the title, and gets one mail when such a book is on the shelf.
 
 ## Context
-- [[cart/cart]]
-- `shop/cart.py`
+- [[discovery/ideas/wish-list]]: how an address without an account is confirmed
+- [[catalog/search]]: a wish matches like a search
+- `shop/pages.py`: `shelf` shows the empty result
+
+## Details
+| A wish is | Until |
+|---|---|
+| waiting | a new book matches it |
+| told | 14 days later it is deleted, bought or not |
+
+- One address has at most 10 wishes. The eleventh is refused with the list of the ten.
+- Two visitors with the same wish both get the mail; the copy goes to whoever is faster.
 
 ## Steps
-- [ ] Refuse a copy that another cart holds
+- [ ] Offer the field below an empty result and store the wish
+- [ ] Compare each new book with the waiting wishes and send the mail
+- [ ] List and delete the wishes on the account page
 
 ## Acceptance
-- [ ] A second visitor is told that the copy is taken
+- [ ] A wish for "hale bread" is told about "Bread for Beginners" by Tom Hale
+- [ ] The second copy of that title sends no second mail
+- [ ] By hand: the link in the mail opens the book on a phone
 ```
 
 ## Report

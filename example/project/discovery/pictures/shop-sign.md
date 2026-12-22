@@ -4,8 +4,6 @@ summary: "The sign above the shop: what it shows and which files exist."
 status: draft
 ---
 
-
-
 Two shelves with books; the second one has a gap where a sold copy stood.
 
 | File | Size | State |

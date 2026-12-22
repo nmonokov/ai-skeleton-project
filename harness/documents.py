@@ -9,6 +9,7 @@ TASK_ID = re.compile(r"T-\d{4,}")
 ISSUE_ID = re.compile(r"I-\d{4,}")
 ANY_ID = re.compile(r"\b[TI]-\d{4,}\b")
 TASK_FOLDERS = ("planned", "in-progress", "blocked", "completed", "canceled")
+UNFINISHED = ("planned", "in-progress", "blocked")
 ISSUE_FOLDERS = ("open", "closed")
 TASK_KINDS = ("feature", "fix", "chore", "exploration")
 SEVERITIES = ("blocking", "severe", "minor", "backlog")
@@ -35,11 +36,13 @@ REQUIRED_HEADERS = {
     "discovery": ("title", "summary", "status"),
 }
 SECTIONS = {
-    "task": ("Goal", "Context", "Steps", "Acceptance", "Progress", "Result"),
+    "task": ("Goal", "Context", "Details", "Steps", "Acceptance", "Progress", "Result"),
     "issue": ("Problem", "Evidence", "Why not fixed now", "Resolution"),
     "knowledge": ("What it is", "How it works", "Reuse", "Decisions"),
 }
+OPTIONAL_SECTIONS = {"task": ("Details",)}
 CHECKBOX = re.compile(r"- \[([ xX])\] (.*)")
+LIST_ITEM = re.compile(r"(?:[-*]|\d+[.)]) ")
 CODE_FENCE = re.compile(r"\s*(```|~~~)")
 
 
@@ -172,6 +175,23 @@ def tick(text, numbers):
 
 def list_items(text):
     return [line for line in (text or "").split("\n") if re.match(r"[-*] ", line)]
+
+
+def blocks(text):
+    """The entries of a free text: each list item with what belongs to it, each paragraph, each table."""
+    found = []
+    after_blank = True
+    fenced = False
+    for line in (text or "").split("\n"):
+        starts = not fenced and (LIST_ITEM.match(line) or after_blank and line[:1].strip())
+        if CODE_FENCE.match(line):
+            fenced = not fenced
+        if found and not starts:
+            found[-1] += "\n" + line
+        elif line.strip():
+            found.append(line)
+        after_blank = not line.strip()
+    return found
 
 
 def count_lines(text):

@@ -123,11 +123,20 @@ documents, files, and tasks once an idea is ready.
 **Tasks** build it: one task, one session, one branch. At the end the change is reviewed, and the harness merges it if
 the project's checks pass and the knowledge pages cover the change.
 
-### The ideal task is one prompt
+### A task is what one session finishes
 
-You say "take the next task", Claude builds it, a few more prompts clarify, and you close the session. Tasks are cut so
-that this works: at most seven steps, and statements that can be checked. If a task needs a long conversation, that
-thinking belonged to discovery. A second session for the same task is the exception, for a task that turned out bigger.
+You say "take the next task", Claude builds it, you try the result, and the session is closed. One prompt is enough
+because the task has nothing left to explain, not because it is tiny.
+
+- **How big**: a slice you can try or see working, usually a few hundred lines of code with tests. "The character moves
+  with a gamepad" is a feature and becomes several tasks: walking on flat ground, jumping, the camera, the gamepad.
+- **What is in it**: a goal, what to read, up to seven steps, and statements that can be checked. Numbers, rules and edge
+  cases stand in its Details, or in the discovery document when several tasks share them.
+- **What only you can judge**, such as how a jump feels, is marked as a check by hand. Claude asks you to try it before
+  the task is completed.
+
+If a task needs a long conversation, that thinking belonged to discovery. A second session for the same task is the
+exception, for a task that turned out bigger.
 
 ### What the script insists on
 
@@ -235,8 +244,10 @@ From a copy of this repository:
 - Everything works in the desktop app and in the terminal; only the start of a session differs. In the app Claude opens
   it in the sidebar. In the terminal it starts in the background, or Claude prints a line and you start it yourself. The
   background start is new and not yet proven in daily work.
+- Nobody has measured yet how much each skill, agent and rule in the catalog helps. A blind test of all of them, the same
+  task with and without the part, has begun. Take only what you see a use for.
 - If a skill, agent or rule improves here later, your project keeps its own copy. Bring the new one over yourself.
-- Written for Windows, Linux and macOS, run on Windows so far.
+- The tests run on Windows, Linux and macOS after each push. No real project has been built with it for weeks yet.
 
 ## This repository
 
