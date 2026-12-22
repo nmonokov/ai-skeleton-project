@@ -7,8 +7,8 @@ and reasons: [docs/design.md](docs/design.md). For people: [README.md](README.md
 | Path | Holds |
 |---|---|
 | `harness/` | the code copied into every project; standard library only |
-| `catalog/` | templates; `catalog.json` lists them with groups and licenses. The group `harness` holds the way of working |
-| `template/` | CLAUDE.md, hooks and git files of a project |
+| `catalog/` | all templates: agents, skills, rules; `catalog.json` lists them with groups and licenses. The group `harness` holds the way of working |
+| `catalog/project/` | CLAUDE.md, settings with the hooks, and git files a project starts with |
 | `bootstrap.py`, `ADOPT.md`, `.claude/skills/new-project/` | bring all this into a project |
 | `example/` | an invented project in the middle of work, made by running the harness |
 | `tests/` | `python -m unittest discover -s tests`; `.github/workflows/tests.yml` runs them on three systems |

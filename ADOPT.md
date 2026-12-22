@@ -9,12 +9,12 @@ The person gave a link or a folder. For a link: `git clone --depth 1 <link> <tem
 Below, `<skeleton>` is that folder. Keep it until step 8.
 
 You need Python 3.10 or newer and git. Where there is no command `python`, read `python3` for it in every command here.
-Run in the top folder of the project, in its main checkout. An extra worktree is refused.
+Run in the top folder of the project itself, not in an extra git worktree of it.
 
 ## 2. Find out what the project is
 
-Read what the person wrote, then the project itself if it has files: README, CLAUDE.md, other instructions for AI
-tools, the package file, the folders, the test command. Ask in one message only what is still missing:
+Read what the person wrote, then the project itself if it has files: README, CLAUDE.md, other instructions, the package
+file, the folders, the test command. Ask in one message only what is still missing:
 
 - the name, and one or two sentences on what it is;
 - the stack, if there is one, and the command that runs the tests. No tests yet: leave `--checks` out, tell the person
@@ -29,7 +29,7 @@ Propose three to seven **domains** yourself. A domain is a part of the product t
 **Extra categories** go into `--categories`, separated by commas. The person chooses the names; a slash puts one
 category inside another: `--categories "Assets,Assets/Music"` makes the category Assets with the category Music in it.
 Every category works like Discovery, and only Tasks is different: the sessions of all others work freely in the main
-checkout, write documents and make whatever files the topic needs. There is nothing to set for a category.
+checkout, write documents and make whatever files the topic needs.
 
 A question the person cannot answer yet, such as the engine or the database, does not hold you up. Note it: it becomes
 the topic of the first discovery (step 8).

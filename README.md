@@ -240,8 +240,9 @@ From a copy of this repository:
 
 ## This repository
 
-`harness/` is the script, `catalog/` the parts, `template/` the files of a new project, `bootstrap.py` the installer,
-`docs/design.md` the design and its reasons. Tests: `python -m unittest discover -s tests`.
+`harness/` is the script. `catalog/` holds all templates: agents, skills, rules, and in `catalog/project/` the CLAUDE.md,
+settings and git files a project starts with. [`example/`](example/README.md) shows them filled in. `bootstrap.py` is
+the installer, `docs/design.md` the design and its reasons. Tests: `python -m unittest discover -s tests`.
 
 [MIT license](LICENSE). Some skills and rules are adapted from other MIT-licensed projects: their license files lie
 beside them, and `catalog/catalog.json` names every source.

@@ -18,7 +18,7 @@ from pathlib import Path
 from typing import NoReturn
 
 SKELETON = Path(__file__).resolve().parent
-TEMPLATE = SKELETON / "template"
+TEMPLATE = SKELETON / "catalog" / "project"  # the files of the project itself, beside its agents, skills and rules
 CATALOG = SKELETON / "catalog"
 sys.path.insert(0, str(SKELETON / "harness"))
 sys.dont_write_bytecode = True  # the skeleton stays as it was
@@ -215,7 +215,7 @@ def missing_lines(text, wanted):
 
 
 def with_ignores(text):
-    lines = missing_lines(text, text_of(TEMPLATE / ".gitignore"))
+    lines = missing_lines(text, text_of(TEMPLATE / "gitignore"))
     if not lines:
         return text
     return (text.rstrip("\n") + "\n" if text.strip() else "") + "\n".join(lines) + "\n"
@@ -223,7 +223,7 @@ def with_ignores(text):
 
 def with_attributes(text):
     """Ours go on top: the last matching line wins, so every line of the project keeps its effect."""
-    lines = missing_lines(text, text_of(TEMPLATE / ".gitattributes"))
+    lines = missing_lines(text, text_of(TEMPLATE / "gitattributes"))
     if any(line.split()[:1] == ["*"] for line in text.split("\n")):
         lines = [line for line in lines if line.split()[0] != "*"]
     return "\n".join([*lines, text]) if lines else text
@@ -231,7 +231,7 @@ def with_attributes(text):
 
 def merge_settings(theirs):
     """The project's settings with our hooks and permissions added."""
-    ours = json.loads(text_of(TEMPLATE / SETTINGS))
+    ours = json.loads(text_of(TEMPLATE / "settings.json"))
     result = {**{key: value for key, value in ours.items() if key not in ("hooks", "permissions")}, **theirs}
     hooks = result["hooks"] = dict(theirs.get("hooks", {}))
     for event, groups in ours["hooks"].items():

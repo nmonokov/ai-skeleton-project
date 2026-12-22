@@ -31,7 +31,8 @@ start to hurt:
 
 ## 2. Three parts
 
-1. **Catalog**: templates. A project copies what it needs and rewrites it for itself.
+1. **Catalog**: all templates. A project copies the agents, skills and rules it needs and rewrites them for itself.
+   `catalog/project/` holds what every project starts with: CLAUDE.md, the settings with the hooks, the git files.
 2. **Harness**: the same code in every project. A project configures it and never edits it. It is a project-level
    harness on top of Claude Code, the agent harness that runs the model, its tools and permissions.
 3. **Bootstrap**: `ADOPT.md` and `bootstrap.py`. The person opens their own project in Claude Code and points Claude at
