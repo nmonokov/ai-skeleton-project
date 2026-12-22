@@ -40,8 +40,9 @@ home folder has one: name a folder outside it. A stopped `run` or `judge` goes o
 Built so far: the comparison for skills, rules and agents, and tasks for four React and Node.js skills. None of them
 clearly helped, so they were removed from the catalog: [results/four-skills.md](results/four-skills.md). Their tasks stay
 for a later part on the same topic. To run, judge or report these four again, check out the commit before their removal;
-`verify` works without them. Not built: the short runs that only ask whether a skill is opened, the token count of a
-rule, the setup for the harness parts, and the tasks for the other parts.
+`verify` works without them. The rules `react-architecture` and `ts-style` were compared as well:
+[results/two-rules.md](results/two-rules.md). Not built: the short runs that only ask whether a skill is opened, the
+ordinary tasks for rules, the setup for the harness parts, and the tasks for the other parts.
 
 ## One comparison
 
@@ -136,6 +137,8 @@ hand that the script owns.
 - Each run records the skills, agents, tools and servers it started with. A hook records every `CLAUDE.md` and rule file
   that was loaded. The report compares both sides and names every difference that is not the part.
 - The report also names every file a run touched outside its folder, and whether the side without the part had it.
+- A run may leave a program behind, such as a browser without a window or a server, and that can lock its folder. Look for
+  programs that name the work folder when the runs are done, and stop only those.
 - The sides run mixed and at the same time, so a slow hour does not hit one side only.
 
 ## What this cannot show

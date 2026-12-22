@@ -53,7 +53,8 @@ function text(element) {
 const dialog = () => document.querySelector('dialog[open], [role=dialog], [aria-modal=true]');
 async function choose(days, pause = 100, settle = true) {
   const label = new RegExp(`^(last )?${days}( ?d(ays)?)?$`, 'i');
-  const button = page.button(label) ?? [...document.querySelectorAll('input[type=radio]')].find((one) => Number(one.value) === days);
+  const button = page.button(label) ?? [...document.querySelectorAll('input[type=radio]')]
+    .find((one) => Number(one.value) === days || [...(one.labels ?? [])].some((name) => label.test(text(name).trim())));
   if (button) return page.click(button, pause, settle);
   const select = [...document.querySelectorAll('select')].find((one) => [...one.options].some((option) => label.test(option.text)));
   return page.act(() => {
