@@ -1,0 +1,573 @@
+{
+  "parts": [
+    {
+      "id": "harness",
+      "kind": "rule",
+      "path": "rules/harness.md",
+      "summary": "Where the truth is, what the harness owns, the size of a task, categories and sessions, the language",
+      "when": "Always loaded; the way of working",
+      "phase": "any",
+      "groups": [
+        "harness"
+      ],
+      "requires": [
+        "category-session",
+        "discovery-session",
+        "task-session",
+        "github"
+      ],
+      "license": "MIT",
+      "source": "original"
+    },
+    {
+      "id": "category-session",
+      "kind": "skill",
+      "path": "skills/category-session",
+      "summary": "Starts numbered sessions and relays their results",
+      "when": "A category session or the main session starts another session",
+      "phase": "any",
+      "groups": [
+        "harness"
+      ],
+      "requires": [],
+      "license": "MIT",
+      "source": "original"
+    },
+    {
+      "id": "discovery-session",
+      "kind": "skill",
+      "path": "skills/discovery-session",
+      "summary": "Free work in every category but Tasks: documents, files, ideas cut into tasks",
+      "when": "Any numbered session outside Tasks, or cutting a document into tasks",
+      "phase": "discovery",
+      "groups": [
+        "harness"
+      ],
+      "requires": [],
+      "license": "MIT",
+      "source": "original"
+    },
+    {
+      "id": "task-session",
+      "kind": "skill",
+      "path": "skills/task-session",
+      "summary": "Builds one task from claim to merge",
+      "when": "Building a task, or any feature of the product",
+      "phase": "implementation",
+      "groups": [
+        "harness"
+      ],
+      "requires": [],
+      "license": "MIT",
+      "source": "original"
+    },
+    {
+      "id": "github",
+      "kind": "skill",
+      "path": "skills/github",
+      "summary": "Connects the project to GitHub; pushes, pull requests, releases, conflicts",
+      "when": "Anything on GitHub, and any git command that changes a remote or the history",
+      "phase": "any",
+      "groups": [
+        "harness"
+      ],
+      "requires": [],
+      "license": "MIT",
+      "source": "original"
+    },
+    {
+      "id": "stop-slop",
+      "kind": "skill",
+      "path": "skills/stop-slop",
+      "summary": "Removes AI writing patterns from English and Russian prose",
+      "when": "Writing any prose: documents, comments, reports, replies",
+      "phase": "any",
+      "groups": [
+        "core"
+      ],
+      "requires": [],
+      "license": "MIT",
+      "source": "https://github.com/hardikpandya/stop-slop",
+      "license_file": "skills/stop-slop/LICENSE"
+    },
+    {
+      "id": "cold-reader",
+      "kind": "skill",
+      "path": "skills/cold-reader",
+      "summary": "Makes messages clear to a reader with no context, and keeps false questions out",
+      "when": "Every message to the owner, question, option list, agent report and agent prompt",
+      "phase": "any",
+      "groups": [
+        "core"
+      ],
+      "requires": [],
+      "license": "MIT",
+      "source": "original"
+    },
+    {
+      "id": "karpathy-guidelines",
+      "kind": "rule",
+      "path": "rules/karpathy-guidelines.md",
+      "summary": "Think first, keep it simple, change little, verify against a goal",
+      "when": "Always loaded; guides every change",
+      "phase": "any",
+      "groups": [
+        "core"
+      ],
+      "requires": [],
+      "license": "MIT",
+      "source": "https://github.com/Yeachan-Heo/oh-my-claudecode/tree/main/templates/rules",
+      "license_file": "rules/LICENSE-oh-my-claudecode"
+    },
+    {
+      "id": "docs-style",
+      "kind": "rule",
+      "path": "rules/docs-style.md",
+      "summary": "What goes into a page, a README and a code comment",
+      "when": "Always loaded; writing pages and comments",
+      "phase": "any",
+      "groups": [
+        "core"
+      ],
+      "requires": [],
+      "license": "MIT",
+      "source": "original"
+    },
+    {
+      "id": "scout",
+      "kind": "agent",
+      "path": "agents/scout.md",
+      "summary": "Researches the web and returns ranked evidence with links",
+      "when": "A question needs several pages from the web",
+      "phase": "any",
+      "groups": [
+        "core"
+      ],
+      "requires": [],
+      "license": "MIT",
+      "source": "original"
+    },
+    {
+      "id": "product-manager",
+      "kind": "agent",
+      "path": "agents/product-manager.md",
+      "summary": "Turns an idea into a problem, an outcome and the smallest useful version",
+      "when": "A raw idea, or several ideas to put in order",
+      "phase": "discovery",
+      "groups": [
+        "core"
+      ],
+      "requires": [],
+      "license": "MIT",
+      "source": "original"
+    },
+    {
+      "id": "architect",
+      "kind": "agent",
+      "path": "agents/architect.md",
+      "summary": "Decides structure and cuts discovery documents into tasks",
+      "when": "Technical trade-offs, or an idea ready to become tasks",
+      "phase": "discovery",
+      "groups": [
+        "core"
+      ],
+      "requires": [],
+      "license": "MIT",
+      "source": "original",
+      "rewrite": "the sample task at the end of \"Refining a document into tasks\" is about a sign-in; use a task of this project"
+    },
+    {
+      "id": "minimal-code",
+      "kind": "skill",
+      "path": "skills/minimal-code",
+      "summary": "Finds the simplest solution that works and fixes causes, not symptoms",
+      "when": "Every coding task",
+      "phase": "implementation",
+      "groups": [
+        "code"
+      ],
+      "requires": [],
+      "license": "MIT",
+      "source": "https://github.com/DietrichGebert/ponytail",
+      "license_file": "skills/minimal-code/LICENSE"
+    },
+    {
+      "id": "mark-for-cleanup",
+      "kind": "skill",
+      "path": "skills/mark-for-cleanup",
+      "summary": "Marks temporary code and removes exactly the marked pieces",
+      "when": "Adding debug code, or cleaning up before a release",
+      "phase": "implementation",
+      "groups": [
+        "code"
+      ],
+      "requires": [],
+      "license": "MIT",
+      "source": "original"
+    },
+    {
+      "id": "manual-check-steps",
+      "kind": "skill",
+      "path": "skills/manual-check-steps",
+      "summary": "Writes checks a person runs by hand, each with a clear pass and fail",
+      "when": "Something only a person, a device or a live system can confirm",
+      "phase": "any",
+      "groups": [
+        "code"
+      ],
+      "requires": [],
+      "license": "MIT",
+      "source": "original"
+    },
+    {
+      "id": "performance",
+      "kind": "rule",
+      "path": "rules/performance.md",
+      "summary": "Model choice, and measuring before optimising",
+      "when": "Always loaded; anything slow, and choosing a model for an agent",
+      "phase": "any",
+      "groups": [
+        "code"
+      ],
+      "requires": [],
+      "license": "MIT",
+      "source": "https://github.com/Yeachan-Heo/oh-my-claudecode/tree/main/templates/rules",
+      "license_file": "rules/LICENSE-oh-my-claudecode"
+    },
+    {
+      "id": "testing",
+      "kind": "rule",
+      "path": "rules/testing.md",
+      "summary": "What to test, and proof that a test bites",
+      "when": "Always loaded; writing or judging tests",
+      "phase": "implementation",
+      "groups": [
+        "code"
+      ],
+      "requires": [],
+      "license": "MIT",
+      "source": "https://github.com/Yeachan-Heo/oh-my-claudecode/tree/main/templates/rules",
+      "license_file": "rules/LICENSE-oh-my-claudecode"
+    },
+    {
+      "id": "coding-style",
+      "kind": "rule",
+      "path": "rules/coding-style.md",
+      "summary": "Names, size, data, errors and input in any language",
+      "when": "Always loaded; writing code",
+      "phase": "implementation",
+      "groups": [
+        "code"
+      ],
+      "requires": [],
+      "license": "MIT",
+      "source": "https://github.com/Yeachan-Heo/oh-my-claudecode/tree/main/templates/rules",
+      "license_file": "rules/LICENSE-oh-my-claudecode"
+    },
+    {
+      "id": "developer",
+      "kind": "agent",
+      "path": "agents/developer.md",
+      "summary": "Writes the code and its tests for one task",
+      "when": "Every code change",
+      "phase": "implementation",
+      "groups": [
+        "code"
+      ],
+      "requires": [],
+      "license": "MIT",
+      "source": "original"
+    },
+    {
+      "id": "reviewer",
+      "kind": "agent",
+      "path": "agents/reviewer.md",
+      "summary": "Checks a finished change against the task, for bugs, bloat and false documents",
+      "when": "After the code is written, before the task is completed",
+      "phase": "implementation",
+      "groups": [
+        "code"
+      ],
+      "requires": [],
+      "license": "MIT",
+      "source": "original"
+    },
+    {
+      "id": "perf-reviewer",
+      "kind": "agent",
+      "path": "agents/perf-reviewer.md",
+      "summary": "Prices the work a change adds and proposes cheaper designs",
+      "when": "After reviewer, when a change touches a hot path or something is slow",
+      "phase": "implementation",
+      "groups": [
+        "code"
+      ],
+      "requires": [],
+      "license": "MIT",
+      "source": "original"
+    },
+    {
+      "id": "code-base-master",
+      "kind": "agent",
+      "path": "agents/code-base-master.md",
+      "summary": "Explains how existing code and libraries work, with file:line",
+      "when": "A question about code deeper than one search",
+      "phase": "any",
+      "groups": [
+        "code"
+      ],
+      "requires": [],
+      "license": "MIT",
+      "source": "original"
+    },
+    {
+      "id": "ux-designer",
+      "kind": "agent",
+      "path": "agents/ux-designer.md",
+      "summary": "Designs flows and screens with every state and their words",
+      "when": "A new flow, or people get lost in an existing one",
+      "phase": "discovery",
+      "groups": [
+        "ui"
+      ],
+      "requires": [],
+      "license": "MIT",
+      "source": "original"
+    },
+    {
+      "id": "designer",
+      "kind": "agent",
+      "path": "agents/designer.md",
+      "summary": "Judges how the app looks and makes HTML mockups for approval",
+      "when": "The look of a screen, before and after it is built",
+      "phase": "any",
+      "groups": [
+        "ui"
+      ],
+      "requires": [],
+      "license": "MIT",
+      "source": "original"
+    },
+    {
+      "id": "ui-developer",
+      "kind": "agent",
+      "path": "agents/ui-developer.md",
+      "summary": "Builds approved mockups into styles and markup",
+      "when": "A mockup from designer has the owner's approval",
+      "phase": "implementation",
+      "groups": [
+        "ui"
+      ],
+      "requires": [
+        "designer"
+      ],
+      "license": "MIT",
+      "source": "original"
+    },
+    {
+      "id": "react-patterns",
+      "kind": "skill",
+      "path": "skills/react-patterns",
+      "summary": "Decides where a component, hook, action or piece of state belongs",
+      "when": "Adding to or restructuring a React frontend",
+      "phase": "implementation",
+      "groups": [
+        "ui"
+      ],
+      "requires": [
+        "react-architecture"
+      ],
+      "license": "MIT",
+      "source": "original",
+      "rewrite": "the store selector `useStore`; name the project's store, or remove it if there is none"
+    },
+    {
+      "id": "react-best-practices",
+      "kind": "skill",
+      "path": "skills/react-best-practices",
+      "summary": "33 React performance rules with wrong and right examples",
+      "when": "Writing or reviewing frontend code; a slow screen or a growing bundle",
+      "phase": "implementation",
+      "groups": [
+        "ui"
+      ],
+      "requires": [],
+      "license": "MIT",
+      "source": "https://github.com/vercel-labs/agent-skills/tree/main/skills/react-best-practices",
+      "license_file": "skills/react-best-practices/LICENSE"
+    },
+    {
+      "id": "react-architecture",
+      "kind": "rule",
+      "path": "rules/react-architecture.md",
+      "summary": "Layers, state, data and files of a React frontend",
+      "when": "Always loaded; structure of the frontend",
+      "phase": "implementation",
+      "groups": [
+        "ui"
+      ],
+      "requires": [],
+      "license": "MIT",
+      "source": "original"
+    },
+    {
+      "id": "ts-style",
+      "kind": "rule",
+      "path": "rules/ts-style.md",
+      "summary": "Names, types and React form in TypeScript",
+      "when": "Always loaded; any .ts or .tsx file",
+      "phase": "implementation",
+      "groups": [
+        "ui"
+      ],
+      "requires": [],
+      "license": "MIT",
+      "source": "original"
+    },
+    {
+      "id": "nodejs-best-practices",
+      "kind": "skill",
+      "path": "skills/nodejs-best-practices",
+      "summary": "Layers, errors, event loop, timeouts, validation and secrets on the server",
+      "when": "Writing server code; a request hangs or fails without a reason",
+      "phase": "implementation",
+      "groups": [
+        "node"
+      ],
+      "requires": [],
+      "license": "MIT",
+      "source": "original"
+    },
+    {
+      "id": "nodejs-backend-patterns",
+      "kind": "skill",
+      "path": "skills/nodejs-backend-patterns",
+      "summary": "Shapes for a route, a client module, a lock, a safe file write, polling and a log",
+      "when": "Adding one of these to a Node.js backend",
+      "phase": "implementation",
+      "groups": [
+        "node"
+      ],
+      "requires": [],
+      "license": "MIT",
+      "source": "original",
+      "rewrite": "the route is written for an Express-like framework and an `orders` domain; use the project's own"
+    },
+    {
+      "id": "lua-style",
+      "kind": "rule",
+      "path": "rules/lua-style.md",
+      "summary": "Names, nesting, scope and traps in Lua",
+      "when": "Always loaded; any Lua file",
+      "phase": "implementation",
+      "groups": [
+        "lua"
+      ],
+      "requires": [],
+      "license": "MIT",
+      "source": "original",
+      "rewrite": "the names in the examples (`refuel`, `generator`); use the project's own"
+    },
+    {
+      "id": "lua-architecture",
+      "kind": "rule",
+      "path": "rules/lua-architecture.md",
+      "summary": "Core and glue, load, data and errors for Lua inside a host program",
+      "when": "Always loaded; structure of Lua code",
+      "phase": "implementation",
+      "groups": [
+        "lua"
+      ],
+      "requires": [],
+      "license": "MIT",
+      "source": "original"
+    },
+    {
+      "id": "c-style",
+      "kind": "rule",
+      "path": "rules/c-style.md",
+      "summary": "When a C extension pays off, its memory, boundary and form",
+      "when": "Always loaded; any C file",
+      "phase": "implementation",
+      "groups": [
+        "c"
+      ],
+      "requires": [],
+      "license": "MIT",
+      "source": "original",
+      "rewrite": "the first section is for C beside a scripting language; remove it in a project written wholly in C"
+    },
+    {
+      "id": "throttled-fetch",
+      "kind": "skill",
+      "path": "skills/throttled-fetch",
+      "summary": "Saves web pages slowly when a site refuses quick requests",
+      "when": "HTTP 429, many pages of one site, or a page kept as evidence",
+      "phase": "any",
+      "groups": [
+        "research"
+      ],
+      "requires": [],
+      "license": "MIT",
+      "source": "original"
+    },
+    {
+      "id": "wiki-doc",
+      "kind": "skill",
+      "path": "skills/wiki-doc",
+      "summary": "Writes a team wiki page where every point carries a quote and a link",
+      "when": "A wiki page, a migration or a comparison for the team",
+      "phase": "any",
+      "groups": [
+        "research"
+      ],
+      "requires": [],
+      "license": "MIT",
+      "source": "original"
+    },
+    {
+      "id": "spreadsheet-report",
+      "kind": "skill",
+      "path": "skills/spreadsheet-report",
+      "summary": "Builds and checks .xlsx, .ods and Google Sheets reports with charts",
+      "when": "Code writes or reads a spreadsheet, or a chart comes out empty",
+      "phase": "implementation",
+      "groups": [
+        "research"
+      ],
+      "requires": [],
+      "license": "MIT",
+      "source": "original",
+      "rewrite": "remove the formats that were not chosen, here and in `references/`"
+    },
+    {
+      "id": "game-designer",
+      "kind": "agent",
+      "path": "agents/game-designer.md",
+      "summary": "Designs mechanics, rules and balance, and the prototype that tests them",
+      "when": "A new mechanic, or a system that feels flat or unfair",
+      "phase": "discovery",
+      "groups": [
+        "game"
+      ],
+      "requires": [],
+      "license": "MIT",
+      "source": "original"
+    },
+    {
+      "id": "modeler",
+      "kind": "agent",
+      "path": "agents/modeler.md",
+      "summary": "Builds 3D models, textures, sprites and icons from scripts",
+      "when": "Any model, texture, sprite, icon or render",
+      "phase": "any",
+      "groups": [
+        "game"
+      ],
+      "requires": [],
+      "license": "MIT",
+      "source": "original",
+      "rewrite": "the commands for Blender and GIMP and the folder `tools/art/`; keep the programs the project uses"
+    }
+  ]
+}

@@ -1,0 +1,82 @@
+{
+  "harness": {
+    "path": ".claude/rules/harness.md",
+    "version": "5b414be274e24c71"
+  },
+  "category-session": {
+    "path": ".claude/skills/category-session",
+    "version": "b36a7d4e8d61d57c"
+  },
+  "discovery-session": {
+    "path": ".claude/skills/discovery-session",
+    "version": "9728b03b84c35d7e"
+  },
+  "task-session": {
+    "path": ".claude/skills/task-session",
+    "version": "cee0d9a06d294ba3"
+  },
+  "github": {
+    "path": ".claude/skills/github",
+    "version": "2f14e02843d99f3f"
+  },
+  "stop-slop": {
+    "path": ".claude/skills/stop-slop",
+    "version": "de7b6fb1d4fe0de3"
+  },
+  "cold-reader": {
+    "path": ".claude/skills/cold-reader",
+    "version": "b1342bdb855cc198"
+  },
+  "karpathy-guidelines": {
+    "path": ".claude/rules/karpathy-guidelines.md",
+    "version": "8e9354f000ee1ae6"
+  },
+  "docs-style": {
+    "path": ".claude/rules/docs-style.md",
+    "version": "6fe1ee003452aa27"
+  },
+  "scout": {
+    "path": ".claude/agents/scout.md",
+    "version": "70122fa03e1f305c"
+  },
+  "product-manager": {
+    "path": ".claude/agents/product-manager.md",
+    "version": "c9519ce31c2a1ef6"
+  },
+  "architect": {
+    "path": ".claude/agents/architect.md",
+    "version": "5c561a5b78ec7fe4"
+  },
+  "minimal-code": {
+    "path": ".claude/skills/minimal-code",
+    "version": "781e937130899009"
+  },
+  "mark-for-cleanup": {
+    "path": ".claude/skills/mark-for-cleanup",
+    "version": "40c0b70b9b6d21d4"
+  },
+  "manual-check-steps": {
+    "path": ".claude/skills/manual-check-steps",
+    "version": "3d7320109009131e"
+  },
+  "testing": {
+    "path": ".claude/rules/testing.md",
+    "version": "deda4955ea14e270"
+  },
+  "coding-style": {
+    "path": ".claude/rules/coding-style.md",
+    "version": "54beed1eb60ba772"
+  },
+  "developer": {
+    "path": ".claude/agents/developer.md",
+    "version": "07957ea2c998934e"
+  },
+  "reviewer": {
+    "path": ".claude/agents/reviewer.md",
+    "version": "5c8990b6b44ec907"
+  },
+  "code-base-master": {
+    "path": ".claude/agents/code-base-master.md",
+    "version": "7f30776b1d92df22"
+  }
+}

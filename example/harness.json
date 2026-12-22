@@ -1,0 +1,44 @@
+{
+  "name": "Second Shelf",
+  "language": "English",
+  "main_branch": "main",
+  "push": false,
+  "domains": {
+    "catalog": "The books on sale and the search",
+    "cart": "Cart, checkout and payment",
+    "account": "Sign-in and profile"
+  },
+  "categories": [
+    {
+      "name": "Discovery",
+      "kind": "discovery",
+      "parent": null
+    },
+    {
+      "name": "Ideas",
+      "kind": "discovery",
+      "parent": null
+    },
+    {
+      "name": "Tasks",
+      "kind": "implementation",
+      "parent": null
+    },
+    {
+      "name": "Pictures",
+      "kind": "discovery",
+      "parent": null
+    }
+  ],
+  "checks": [
+    "python -m unittest discover -s tests"
+  ],
+  "markdown_allowed": [
+    "README.md",
+    "CLAUDE.md",
+    "CHANGELOG.md",
+    ".claude/**",
+    ".github/**",
+    "docs/**"
+  ]
+}

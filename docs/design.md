@@ -1,0 +1,404 @@
+# AI Skeleton Project: design
+
+Status: approved with the owner's changes of 2026-12-22 (phases, categories, dashboard at once; one folder for
+documents, Claude Code only, nothing forced on small projects).
+
+The skeleton is a GitHub repository that projects take their way of working from. It holds a catalog of reusable parts
+(skills, agents, rules), a script that brings them into a new or existing project, and Project Harness: a script that
+owns the state of tasks, issues and documents, with a local web dashboard on top. In commands and folders it is plain
+`harness`.
+
+Near the end of its context Claude Code compresses a conversation into a summary (compaction), and details get lost. So
+work is split into short sessions and everything important is in files: a session stops before that point, and
+compaction never happens. The categories, the size of a task, the one place for each fact and the hand-off all serve
+this.
+
+## 1. What the reference projects show
+
+Earlier projects of the owner, of different kinds, showed the same patterns:
+
+| Observation | Consequence here |
+|---|---|
+| Agents that talk through files leave many step files for each task | One file per task. Agents report in their reply, never in a file |
+| Limits written as prose do not hold; finished plans were longer than the rule allowed | A script checks every limit |
+| Issues multiply faster than they are fixed when every problem is filed at once | A problem is solved inside the task; an issue is the exception and needs a reason |
+| The same topic is described in several places, in different words, despite a written rule | One topic has one page, and the script refuses the second (section 6) |
+| Copied skills drift apart until each project has its own version | The catalog is the source; each copy records which version it came from |
+| Small check scripts held what prose did not | The harness generalises them |
+
+## 2. Three parts
+
+1. **Catalog**: templates. A project copies what it needs and rewrites it for itself.
+2. **Harness**: the same code in every project. A project configures it and never edits it. It is a project-level
+   harness on top of Claude Code, the agent harness that runs the model, its tools and permissions.
+3. **Bootstrap**: `ADOPT.md` and `bootstrap.py`. The person opens their own project in Claude Code and points Claude at
+   `ADOPT.md`, which says what to ask, how to pick parts by size and theme and what to adapt. The script does the
+   copying.
+
+The harness is Python, standard library only, copied into the project's `harness/` folder. Hooks and a fresh clone then
+work without an install. Its files carry checksums; `harness upgrade` replaces them from the skeleton. The skeleton's
+`LICENSE` lies among them, because MIT asks for the notice to travel with the code.
+
+### What the bootstrap does
+
+It runs in an empty folder, in a fresh repository and in a project with code.
+
+- **It never overwrites.** An existing file stays, and the script lists what Claude has to merge. Lines are added to
+  `.gitignore` and `.gitattributes`. `.claude/settings.json` gets the hooks, a permission to run `python harness`,
+  `worktree.bgIsolation: "none"` (section 9) and `idleCompaction: false`, which keeps the desktop app from compacting an
+  idle session; the terminal may not know it. What the project has set itself wins.
+- **It refuses before it writes**: names the harness needs that something else holds (`harness/`, `project/`), a
+  settings file it cannot read, a subfolder of a repository, an extra worktree.
+  Git hooks of the project stay and are reported. `--dry-run` shows the outcome first.
+- **It commits only the first commit** of a repository, and only its own files. Files that were never in git may hold
+  secrets. With earlier commits, the changes stay uncommitted for review.
+- **It reads the project**: the main branch comes from the repository, a remote named `origin` switches `push` on, and
+  the Markdown files that are there already are allowed, so the first check reports only what has to be adapted.
+- **It forces nothing.** Without `--groups` and `--include` only the harness comes: its script, its rule and four
+  skills. The groups `core` and `code` are recommendations, and `--exclude` works on every part in them.
+- `--add <parts>` brings more parts later and adds their rows to the tables in CLAUDE.md. `--no-harness` copies parts
+  alone.
+
+### Where the rules of the harness live
+
+The text a session follows is a rule, `catalog/rules/harness.md`, and four skills: `category-session`,
+`discovery-session`, `task-session`, `github`. The rule is loaded always and says where the truth is; a skill is loaded
+for its procedure. They form the group `harness`, which every project gets. An existing CLAUDE.md therefore does not
+have to change for the harness to work: CLAUDE.md holds what is special to the project and the tables of its agents and
+skills.
+
+The harness is made for Claude Code alone, in the desktop app and in the terminal. There is no `AGENTS.md`: Claude Code
+reads it only when there is no CLAUDE.md.
+
+## 3. Two phases
+
+Both run side by side for the whole life of a project. A session belongs to one of them.
+
+| | Discovery | Implementation |
+|---|---|---|
+| Purpose | Find out what to build | Build it |
+| Agents, if the project has them | product-manager, architect, game-designer, ux-designer | developer, reviewer, perf-reviewer, ui-developer |
+| Agents for both | scout, code-base-master, designer, modeler | the same |
+| Categories | Every category except Tasks, whatever its name | Tasks |
+| Freedom | Content and files are free. Documents keep their place, header and the no-duplicates rule | Everything in this document is enforced |
+| Output | Discovery documents and files of any kind; tasks in `project/tasks/planned/` once an idea is refined | Merged code, updated knowledge pages |
+| Works in | The main checkout, and commits there at any time | Its own branch and worktree |
+
+A discovery session does not have to end in tasks. A loose document is a valid result; `task new --from <document>` cuts
+it into tasks later, and the document then lists them.
+
+## 4. Project layout
+
+```
+CLAUDE.md               about the project
+.claude/                skills, agents, rules, Claude Code hooks
+harness.json            domains, categories, check commands, limits, where .md files may live
+harness/                the harness code, read-only for the project
+project/                every document of the harness
+  MASTER.md             the overview: in progress, planned, blocked, recently done
+  discovery/<category>/ loose documents of every category but Tasks
+  tasks/                planned/  in-progress/  blocked/  completed/  canceled/
+  issues/               open/  closed/
+  knowledge/
+    CONTENTS.md         generated: domains and their pages
+    account/            mfa.md  password-rules.md
+```
+
+`project/` is one constant, `FOLDER` in `harness/documents.py`, and the code makes every path from it. Links between
+pages (`[[account/mfa]]`) and IDs leave it out.
+
+`example/` shows this layout filled in: an invented shop, made by running the harness. A test checks it against the
+current harness, because nothing else would.
+
+- The folder is the status of a task or an issue. No header repeats it.
+- `MASTER.md` is the overview that people and Claude read first. The script builds it from the folders after every
+  change, and `CONTENTS.md` in the same way. Nobody edits them, so they cannot disagree with the files, and a merge
+  conflict in them is settled by generating them again.
+- Documents refer to tasks and issues by ID (`T-0012`, `I-0003`), never by path. A file can then move between folders
+  without breaking references. The dashboard turns IDs into links.
+
+## 5. Document types
+
+Each type has a fixed set of headers and sections. An unknown section, a missing one or an exceeded limit is an error.
+Limits live in `harness.json`; these are the defaults.
+
+**Task** (120 lines at most). Header: `id`, `title`, `domain`, `kind` (feature, fix, chore, exploration), `milestone`,
+`depends_on`, `fixes`, `touches` (path patterns). The harness adds `branch` and dates; a completed task has `branch`,
+`started` and `finished`, a canceled one a `reason`.
+
+| Section | Limit | Present |
+|---|---|---|
+| Goal | 5 lines | always |
+| Context | 10 links to knowledge pages or code | always |
+| Steps | 7 checkboxes; more means `task split` | always |
+| Acceptance | 7 checkable statements | always |
+| Progress | 25 lines, overwritten each time | only in progress or blocked |
+| Result | 15 lines: what changed, commits, knowledge pages | only completed |
+
+**Issue** (40 lines). Header: `id`, `title`, `domain`, `severity`, `found_in`. Sections: Problem, Evidence,
+Why not fixed now; Resolution once closed.
+
+| Severity | Meaning |
+|---|---|
+| blocking | The app cannot be used, or the work cannot go on |
+| severe | An expected flow breaks |
+| minor | Visual flaws and small bugs that barely affect use |
+| backlog | Nice to have; may be canceled |
+
+**Discovery document** (400 lines). Header: `title`, `summary`, `status` (draft, refined, absorbed), `domain`, `tasks`.
+Free sections. It is never the truth about the project: what is decided and built moves to a knowledge page.
+
+**Knowledge page** (150 lines). Header: `title`, `summary`, `domain`, `owns`, `sources` (code paths), `tasks`. Sections:
+What it is, How it works, Reuse (snippets with their source path), Decisions (current ones only, one line of reason
+each). It describes the present. A replaced decision is replaced in the text; git keeps the old one.
+
+## 6. One topic, one page
+
+The knowledge base is what a fresh session trusts, so the script protects it from spreading.
+
+- **Domains are registered** in `harness.json`. A page in an unregistered domain is an error.
+- **Every page declares what it `owns`**: the terms it is the authority on. A term owned by two pages is an error. Other
+  pages link to the owner with `[[account/mfa]]` instead of explaining the term again.
+- **`where "<fact>"` comes before writing.** It ranks existing pages and answers "put it here" or "no page yet". It
+  lists the discovery documents on the topic as well, so that no second one is started.
+- **`kb new` refuses a near-duplicate** and names the page to extend, also when the title only builds on a term that a
+  page of the domain owns ("Password storage" and "password"). `--distinct "<reason>"` is for topics that do differ.
+- **Copied text is an error**: `check` compares paragraphs across live documents.
+- **Stray documents are an error**: a `.md` file outside the allowed places fails `check`.
+
+## 7. Harness commands
+
+All state changes go through the script. A command checks everything first and only then writes, so a failed or
+repeated command leaves the project intact.
+
+| Command | Does |
+|---|---|
+| `next` | Says what to continue: this session's task, then an abandoned one, then the first planned one that is not blocked |
+| `task new / split / claim / progress / block / unblock / release / cancel / complete` | Moves a task through its life |
+| `issue new / close` | Refuses an issue without severity and the reason the current task cannot solve it; shows similar open ones |
+| `context T-0012` | Prints the minimum reading list for a task |
+| `where "<fact>"`, `kb new` | Finds the page that owns a topic and the discovery documents about it, or creates a page |
+| `category add`, `session open / prompt / handoff` | Manages categories and sessions: numbers, titles, briefs, hand-off. `open --start` starts one from the terminal |
+| `brief` | What a new session sees first: state, its category, where knowledge lives |
+| `sync` | Fetches `main` from `origin`, if there is one, and brings it into the worktree; pushes only if `push` is on |
+| `check [--secrets]` | Validates the whole project; the git hooks use it, too (section 8). `--secrets` searches the history too |
+| `github status / connect`, `cleanup` | Shows how the copy on GitHub stands, connects one, lists or removes merged branches and worktrees |
+| `install-git-hook` | Installs the git hooks, once in each clone |
+| `serve` | Starts the dashboard and opens it in the browser |
+
+### Starting a task
+
+1. `claim` takes a lock shared by all worktrees and checks dependencies and overlaps with tasks in progress.
+2. It moves the file to `in-progress/`, records the branch and commits that to `main`. Two sessions cannot claim the
+   same task: the second is refused.
+3. `context` lists the knowledge pages of the task's domain and of the domains it links to. Those are read first.
+4. Completed tasks and closed issues of the domain are the second tier, opened only when the pages lack the answer. If
+   the second tier lacks it too, the session tells the owner and does not invent one. Open issues of the domain are
+   listed apart, to know about.
+
+### Completing a task
+
+`task complete` goes through these points in this order and stops at the first that fails:
+
+1. Every step and acceptance statement is ticked, and the result is given.
+2. `main` is merged into the branch.
+3. Knowledge: the task updates or creates a page, or states why there is nothing to record. A page whose `sources`
+   include a changed file is updated or explicitly confirmed.
+4. References: every live document that mentions this task or the issues it fixes is updated or confirmed.
+5. The documents as they will be, with the task in `completed/`, its Result instead of Progress and the fixed issues in
+   `closed/`, meet all rules of sections 5 and 6.
+6. The check commands of the project pass.
+
+Then these documents are written, `MASTER.md` and `CONTENTS.md` are generated, and the branch merges into `main`, which
+is pushed if `push` is on. Other sessions are told that `main` moved.
+
+### Why a task is small
+
+The rule `harness` says how big a task is, and README explains it for people. The reason: a task that fits one prompt
+ends long before the context is full. One that needs a long conversation was not ready, and that thinking belongs to
+discovery.
+
+A second session for a task is the exception, for one that turned out bigger. A session that cannot finish writes
+Progress (done, state of the work, next action, open questions) and commits. The next session runs `next` and continues
+from there (section 9).
+
+## 8. How the rules are enforced
+
+| Layer | Stops |
+|---|---|
+| Claude Code hook before each edit | Creating files in `project/tasks/`, `issues/`, `knowledge/`, `discovery/` without the harness; editing generated files, `harness/`, or another session's task |
+| Claude Code hook after each edit | Reports a broken structure to the session at once |
+| Claude Code hook before each shell command | Moving or deleting a task or an issue; a force push, a skipped check, a commit of everything at once; in the main checkout, throwing away everything uncommitted and committing files a running task covers |
+| Git hook before a commit | Errors in the committed files and those the commit causes elsewhere, however they were produced; a secret in the staged changes. Errors in other files are only noted |
+| Git hook before a push | Any error in the project; a secret in the outgoing commits; deleting `main` on the server or dropping its commits |
+
+Claude Code runs the first three around its own actions. Git runs the next two, so they also catch what is done outside
+Claude: a commit from an editor, a script, a person at the keyboard. They are not part of a clone, so `install-git-hook`
+runs once in each, and the start of a session says when they are missing. A project gets no GitHub workflow, for it
+would only repeat this check; the skill `github` adds one when the owner asks.
+
+Claude Code hooks can block a tool call, also inside subagents, and they receive the working folder. In desktop
+worktree sessions the hook settings are read from the main checkout, so hooks take the worktree path from `cwd`.
+
+**Skills are checked, too.** `check` looks at every folder in `.claude/skills/`. A skill Claude would not find or could
+not follow is an error: a folder without `SKILL.md`, a broken header, no description, a link or a script that does not
+exist. Rules of good order are warnings: a description over 1024 characters, a file over 100 lines without a contents
+list, links between reference files, a script without install commands, paths of one computer.
+`python harness/skillcheck.py <folder>` checks one skill and counts most rules as failures; paths of one computer, a
+`SKILL.md` over 500 lines and a file that `SKILL.md` does not link stay warnings.
+
+**What a script cannot check:** whether a sentence is true, whether a summary is good, whether a severity is honest.
+There the harness only forces the session to look at the exact place and answer. The review checks content: the agent
+`reviewer`, if the project has it, or the session itself against the acceptance statements.
+
+## 9. Categories and sessions
+
+A session gets one task or one topic, keeps its state in files and stops in time. The desktop app shows a session under
+the one that started it.
+
+```
+Game (main session)
+  Discovery                          category session, starts the numbered ones
+    Discovery 1 (12.12.2026)
+    Discovery 2 (14.12.2026)
+  Tasks
+    Task 0018 (15.12.2026)           own worktree and branch
+    Task 0018-2 (15.12.2026)         continues 0018 after a hand-off
+  Assets                             a category may hold categories
+    3D Models
+      3D Models 1 (16.12.2026)
+```
+
+- Discovery, Ideas and Tasks exist from the start, and `category add` adds more. **Every category works like Discovery;
+  only Tasks is different.** The name and the place in the tree change nothing, and there is no setting per category.
+  What such a session makes, models as well as documents, comes out of free talk, and a task with acceptance statements
+  would only slow it down.
+- A path that a running task covers by `touches` or has changed belongs to that task: a commit of it on `main` is
+  refused in every other session, and both are told. The harness knows the category of a session from its registry. In a
+  session it cannot place, in the main session and in a category session, no code goes to `main` while a task runs.
+- Building features is the job of Tasks. The skill says so; a script cannot tell a tool for making files from the
+  product.
+- The harness numbers sessions, builds titles and writes the brief. In the desktop app Claude starts the session,
+  because only the model can call the app.
+- **In the terminal** `session open --start` starts it with `claude --bg`, a background session, which `claude agents`
+  lists. The harness makes the worktree of a task itself, because `claude --worktree` starts from the default branch or
+  HEAD and could not continue an earlier branch. The new session gets a short line that names `session prompt <key>`,
+  and the brief comes from there: a long text with quotes does not survive every shell. `--foreground` prints the line
+  for the owner to run. No option that skips permissions is ever passed. If claude does not start, the number and the
+  worktree are taken back.
+- A background session moves into a worktree before its first edit. The categories other than Tasks work in the main
+  checkout, so the settings turn this off (`worktree.bgIsolation: "none"`); task sessions are in their worktree already.
+- To land under its category in the sidebar, a numbered session is started by its category session: "take the next task"
+  is said in Tasks. In the terminal nothing nests, so any session in the main checkout can start it.
+- **When to stop.** A hook compares usage with the real window size: a warning at 65 %, the hand-off at 75 %. The
+  session writes its state into the task or discovery document, runs `session handoff` and ends its turn. The app then
+  wakes the category session, which starts the next number beside the old one. Where the app does not allow an automatic
+  start, the category session shows a suggested task and the owner clicks it. In the terminal nobody wakes the category
+  session, so the session that hands off starts the next one itself.
+- A discovery session that has written no document yet passes on a note of at most 1000 characters (`--note`), and the
+  next one is opened with `session open --after <key>`.
+- The main session and the category sessions can fill up, too. They have no state of their own, so `session handoff`
+  reserves a session with the same job and passes on the names of changed files that are not committed. In the desktop
+  app the session above starts it, and the owner that of the main session. In the terminal the owner runs the printed
+  line.
+- A continued task starts from the previous branch, so no work is lost.
+
+## 10. Parallel sessions
+
+- One task, one branch, one worktree. The main checkout only integrates.
+- Live data (who is running, last activity, touched files, messages) sits in the shared git folder, not in commits.
+- **At claim:** if `touches` or `domain` overlaps with a running task, the session gets a warning with that task's
+  name and offers another task.
+- **While working:** when a session edits a file that another session has changed, both are warned. A file that a script
+  changed counts once it is committed. The harness puts the message in the other session's inbox and a hook delivers it
+  with that session's next action. An idle session sees it when it resumes.
+- **At the end:** the first to finish merges. The second cannot complete until it has merged the new `main` and passed
+  the checks again.
+- **Shared branch** for two sessions that need each other's unfinished code: postponed, see section 15.
+
+## 11. Dashboard
+
+A read-only page over the same files. One dashboard serves all projects of the computer, with a tab for each. A project
+registers itself at its first Claude Code session or when its dashboard is opened. `~/.harness` holds that list and the
+port of the dashboard. The page stores nothing about the work, so it can stop and start at any time.
+
+Inside a project the views follow the work: Overview, Tasks, Sessions, Discovery, Knowledge, then Issues, Agents, Git
+and Problems. Sessions are split into tabs by category.
+
+| View | Source |
+|---|---|
+| Progress by milestone and domain; tasks by status; issues by severity | file headers |
+| Sessions by category: task, branch, last activity, warnings | shared git folder |
+| Tokens, agent runs, time per agent | Claude Code transcripts |
+| Git: branches, worktrees, recent commits, uncommitted files | `git` |
+| Problems | `check` |
+
+The transcripts of a real session gave type, tokens and duration of each agent run. This was read from the files as they
+are now, not from a documented format, so one module reads them and the dashboard shows "no data" if the format changes.
+
+## 12. Leaving discovery
+
+A task enters `project/tasks/planned/` only through the validator: a registered domain, a goal, up to 7 steps,
+acceptance statements and a filled Context section. What the implementer must read is expected there as links; the
+script checks only that the section is not empty. A session that later claims it needs nothing from the discovery
+conversation.
+
+## 13. Catalog
+
+Every part has a manifest entry: what it is for, tags, source, license, and the places a project must adapt. Those
+places are marked `ADAPT:` in the text, and `check` fails while a marker is left in a project.
+
+| Group | Parts |
+|---|---|
+| Harness, every project | rule `harness`; skills `category-session`, `discovery-session`, `task-session`, `github` |
+| Core, recommended | skills `stop-slop`, `cold-reader`; rules `karpathy-guidelines`, `docs-style`; agents `scout`, `product-manager`, `architect` |
+| Code, recommended for programs | skills `minimal-code`, `mark-for-cleanup`, `manual-check-steps`; rules `performance`, `testing`, `coding-style`; agents `developer`, `reviewer`, `perf-reviewer`, `code-base-master` |
+| UI | agents `ux-designer`, `designer`, `ui-developer`; skills `react-patterns`, `react-best-practices`; rules `react-architecture`, `ts-style` |
+| Other stacks | Node backend skills; Lua and C rules |
+| Research | `throttled-fetch`, `wiki-doc`, `spreadsheet-report` |
+| Game | agents `game-designer`, `modeler` |
+| Not taken | Skills that make sense in one project only |
+
+- Only the harness is certain to be there. A part that names another one says what to do without it, and `requires` in
+  the catalog is kept for parts that do not work alone. A test checks this.
+- The agents of the earlier projects are not carried over as sets: some overlap with those above, others formed the
+  chain that produced the step files.
+- The repository is public: no names, paths, hosts or quotes from the source projects.
+- The repository is MIT. `stop-slop`, `minimal-code`, `react-best-practices` and the oh-my-claudecode rules come from
+  other MIT projects and keep their license files.
+
+## 14. GitHub
+
+The harness needs no GitHub. If the project is on GitHub or another server (a git remote), the harness fetches before a
+change of state, sends everything committed on `main` there by itself, also plans, issues and discovery documents, and
+stops if the two `main` branches have diverged. It uses only the remote named `origin`. The skill `github` holds the
+procedures around it: connecting, the check before the first public push, pull requests, releases, conflicts.
+
+- **What others can see needs the owner's yes**: creating a repository, changing its visibility, publishing a release,
+  commenting, merging a pull request, rewriting pushed history. A hook cannot tell whether the owner agreed, so what it
+  refuses the owner runs in their own terminal.
+- **Issues of the project stay in the project.** GitHub Issues are for reports from outside, and an accepted one becomes
+  a harness issue. Two trackers with the same content would drift apart.
+- **Secrets** are searched for in staged changes, outgoing commits and, before `github connect`, the history of `main`.
+  Found are keys and tokens of known services, passwords and other tokens by the name before them, and `.env` files.
+  Left out are passwords in test files and in files such as `.env.example`, where invented ones are normal. It is a net,
+  not a guarantee. A false alarm is listed under `secrets_allowed` in `harness.json` with its path, kind and reason.
+- **`gh` is optional.** Everything the harness has to do uses plain git.
+
+## 15. Where this differs from the owner's notes
+
+| Notes | Here | Why |
+|---|---|---|
+| The result goes to an extra file | A Result section in the task file | Extra files for each task are what multiplied before |
+| The session moves lines in the master file | The script generates the file | No duplicate to forget, no merge conflicts |
+| Overlapping sessions merge into a shared branch and work from it | Warning at claim and on edit; first merges, second catches up | On a shared branch neither session can validate its own work while the other is changing it. Added later if warnings prove insufficient |
+| Say "next task" in the main session | Say it in the Tasks session | The app nests a session under its starter; started from the main session, it would sit beside Tasks |
+| Every new project starts from this repository | Claude, in the project's own session, takes chosen parts from here | A clone would carry the whole catalog into every project, and a project that exists already could not use it |
+
+## 16. Build order
+
+1. Harness: validator, life cycle, sessions, hooks, tests.
+2. Catalog and bootstrap.
+3. Dashboard.
+4. A trial project from bootstrap to a completed task, then README with screenshots.
+5. After real use: the owner reports what changed in projects, and the skeleton takes it over.

@@ -1,0 +1,189 @@
+{
+ "name": "Night Market",
+ "root": "(demo)",
+ "domains": {
+  "stalls": "Stalls, goods and their owners",
+  "visitors": "Who comes, what they buy"
+ },
+ "tasks": [
+  {
+   "id": "T-0001",
+   "title": "Stall grid",
+   "status": "completed",
+   "domain": "stalls",
+   "kind": "feature",
+   "milestone": "First evening",
+   "depends_on": [],
+   "fixes": [],
+   "touches": [],
+   "branch": "",
+   "created": "2026-12-10",
+   "started": "2026-12-12T09:00:00+00:00",
+   "finished": "2026-12-12T13:00:00+00:00",
+   "steps_done": 4,
+   "steps_total": 4,
+   "path": "project/tasks/completed/T-0001-stall-grid.md"
+  },
+  {
+   "id": "T-0002",
+   "title": "Visitors walk between stalls",
+   "status": "in-progress",
+   "domain": "visitors",
+   "kind": "feature",
+   "milestone": "First evening",
+   "depends_on": [
+    "T-0001"
+   ],
+   "fixes": [],
+   "touches": [],
+   "branch": "",
+   "created": "2026-12-10",
+   "started": "2026-12-21T19:00:00+00:00",
+   "finished": "",
+   "steps_done": 2,
+   "steps_total": 5,
+   "path": "project/tasks/in-progress/T-0002-visitors-walk-between-stalls.md"
+  },
+  {
+   "id": "T-0003",
+   "title": "Lantern light",
+   "status": "blocked",
+   "domain": "stalls",
+   "kind": "feature",
+   "milestone": "First evening",
+   "depends_on": [
+    "T-0002"
+   ],
+   "fixes": [],
+   "touches": [],
+   "branch": "",
+   "created": "2026-12-10",
+   "started": "2026-12-20T09:00:00+00:00",
+   "finished": "",
+   "steps_done": 1,
+   "steps_total": 3,
+   "path": "project/tasks/blocked/T-0003-lantern-light.md"
+  },
+  {
+   "id": "T-0004",
+   "title": "Haggling",
+   "status": "planned",
+   "domain": "visitors",
+   "kind": "feature",
+   "milestone": "First evening",
+   "depends_on": [
+    "T-0002"
+   ],
+   "fixes": [],
+   "touches": [],
+   "branch": "",
+   "created": "2026-12-10",
+   "started": "",
+   "finished": "",
+   "steps_done": 0,
+   "steps_total": 6,
+   "path": "project/tasks/planned/T-0004-haggling.md"
+  }
+ ],
+ "issues": [
+  {
+   "id": "I-0001",
+   "title": "Two visitors stand on one tile",
+   "status": "open",
+   "domain": "visitors",
+   "severity": "minor",
+   "found_in": "T-0002",
+   "created": "2026-12-21",
+   "closed": "",
+   "path": "project/issues/open/I-0001-two-visitors-stand-on-one-tile.md"
+  }
+ ],
+ "knowledge": [
+  {
+   "slug": "stalls/grid",
+   "title": "Stall grid",
+   "summary": "How stalls are placed and rotated.",
+   "domain": "stalls",
+   "owns": [
+    "stall slot"
+   ],
+   "sources": [
+    "src/grid.py"
+   ],
+   "tasks": [
+    "T-0001"
+   ],
+   "path": "project/knowledge/stalls/grid.md"
+  }
+ ],
+ "discovery": [
+  {
+   "slug": "ideas/prices",
+   "title": "Prices",
+   "summary": "Why the same fruit costs more at midnight.",
+   "status": "draft",
+   "category": "Ideas",
+   "domain": "stalls",
+   "tasks": [],
+   "path": "project/discovery/ideas/prices.md"
+  }
+ ],
+ "sessions": [
+  {
+   "number": 1,
+   "title": "Discovery 1 (10.12.2026)",
+   "category": "Discovery",
+   "task": null,
+   "claude_session_id": "00000000-0000-4000-8000-0000000000a1",
+   "host_session_id": null,
+   "branch": "main",
+   "worktree": null,
+   "started": "2026-12-10T09:00:00+00:00",
+   "last_seen": "2026-12-10T12:00:00+00:00",
+   "context_share": 0.52,
+   "state": "ended",
+   "files": []
+  },
+  {
+   "number": 1,
+   "title": "Task 0002 (21.12.2026)",
+   "category": "Tasks",
+   "task": "T-0002",
+   "claude_session_id": "00000000-0000-4000-8000-0000000000a2",
+   "host_session_id": null,
+   "branch": "main",
+   "worktree": null,
+   "started": "2026-12-21T19:00:00+00:00",
+   "last_seen": "2026-12-22T00:55:00+00:00",
+   "context_share": 0.71,
+   "state": "active",
+   "files": [
+    "src/visitors.py"
+   ]
+  }
+ ],
+ "context": {
+  "warn_share": 0.65,
+  "handoff_share": 0.75,
+  "window": 200000
+ },
+ "categories": [
+  {
+   "name": "Discovery",
+   "kind": "discovery",
+   "parent": null
+  },
+  {
+   "name": "Ideas",
+   "kind": "discovery",
+   "parent": null
+  },
+  {
+   "name": "Tasks",
+   "kind": "implementation",
+   "parent": null
+  }
+ ],
+ "messages": [],
+ "problems": []
+}

@@ -1,0 +1,172 @@
+# Take what a project needs from here
+
+Instructions for Claude. A person has opened their own project in Claude Code and asked you to bring the needed things
+over from this repository, the skeleton. Work in their project. Change nothing in the skeleton.
+
+## 1. Get the skeleton
+
+The person gave a link or a folder. For a link: `git clone --depth 1 <link> <temporary folder outside the project>`.
+Below, `<skeleton>` is that folder. Keep it until step 8.
+
+You need Python 3.10 or newer and git. Where there is no command `python`, read `python3` for it in every command here.
+Run in the top folder of the project, in its main checkout. An extra worktree is refused.
+
+## 2. Find out what the project is
+
+Read what the person wrote, then the project itself if it has files: README, CLAUDE.md, other instructions for AI
+tools, the package file, the folders, the test command. Ask in one message only what is still missing:
+
+- the name, and one or two sentences on what it is;
+- the stack, if there is one, and the command that runs the tests. No tests yet: leave `--checks` out, tell the person
+  that tasks will then merge without a check of the code, and propose tests as one of the first tasks;
+- the language of the project's files. If it is not English, pass it with `--language`;
+- categories beside Discovery, Ideas and Tasks. A category is a stream of work with its own sessions. Most projects
+  start without extra ones.
+
+Propose three to seven **domains** yourself. A domain is a part of the product that a person would name ("account",
+"cart"), not a code layer ("utils", "api"). Domains can be changed later.
+
+**Extra categories** go into `--categories`, separated by commas. The person chooses the names; a slash puts one
+category inside another: `--categories "Assets,Assets/Music"` makes the category Assets with the category Music in it.
+Every category works like Discovery, and only Tasks is different: the sessions of all others work freely in the main
+checkout, write documents and make whatever files the topic needs. There is nothing to set for a category.
+
+A question the person cannot answer yet, such as the engine or the database, does not hold you up. Note it: it becomes
+the topic of the first discovery (step 8).
+
+## 3. Pick the parts
+
+`python <skeleton>/bootstrap.py --list` prints the catalog. Only Project Harness always comes along: the script, the
+rule `harness` and the skills `category-session`, `discovery-session`, `task-session` and `github`. Everything else is a
+choice.
+
+Start from the size and the kind of the project:
+
+| Project | Propose |
+|---|---|
+| Small: one person, a few weeks, or a script | Nothing more, or one or two parts they would use, such as `reviewer` for code |
+| Without code: texts, research, pictures | No `code` group. `stop-slop` and `cold-reader` if they write much, and the parts of the theme |
+| Code for months, or several people | `core,code` and the groups of the theme |
+
+The themes:
+
+| Theme | Groups and parts |
+|---|---|
+| Any program | `core,code` |
+| Web app with React | `core,code,ui`, and `node` for a Node.js server |
+| Interface without React | `core,code`, include `ux-designer,designer,ui-developer` |
+| Server or API | `core,code`, and `node` for Node.js |
+| Command-line tool, library, script | `core,code`, exclude `perf-reviewer` if speed does not matter |
+| Game | `core,code,game`, and `lua` or `c` for those languages |
+| Models, textures, icons | include `modeler` |
+| Research, reports, a wiki | `research`, include `scout,stop-slop` |
+
+`--groups` takes groups, `--include` and `--exclude` single parts; without them only the harness is copied. Leave out
+what the project has no use for: each rule is read in every session, and more can be brought over later. If the person
+asked for something the catalog lacks, note it for step 5.
+
+Run the script with `--dry-run`:
+
+```bash
+python <skeleton>/bootstrap.py . --name "Shop" --summary "Online shop for used books" \
+  --domains "account=Sign-in and profile;cart=Cart and checkout" \
+  --groups core,code,ui --exclude perf-reviewer --checks "npm test" --language English --dry-run
+```
+
+It names collisions and prints the parts with everything they require, the new files, the files that get lines, and
+those it keeps. If the project has a CLAUDE.md or other rules, read them beside `<skeleton>/catalog/rules/harness.md`
+now and look for what contradicts it. Typical cases:
+
+| The project says | Here |
+|---|---|
+| Commit everything with `git add -A` or `git commit -a` | Paths are named, because several sessions share a checkout. A hook refuses the rest |
+| Skip hooks with `--no-verify`, or force push | A hook refuses it |
+| Build features on the main branch | A feature is a task with a branch of its own. Other categories commit on the main branch |
+| Tasks in `TODO.md` or an issue file, one file per plan | `project/tasks/` and `project/issues/`, through the harness |
+| Work in the background moves into a worktree of its own (`worktree.bgIsolation`) | The setting is `none`: a task gets its worktree from the harness, all other categories work in the main checkout |
+| Write each change into a changelog or a session log | Git and the Result of a task hold it. A changelog for users may stay |
+
+Show the person:
+
+- the parts, with a reason for each one they might not expect;
+- the domains, categories and check commands;
+- which of their files get lines, and what you will merge by hand;
+- **each of their rules you want to remove or change, word for word**, with the reason;
+- that git hooks are installed: they check each commit and push, also those made outside Claude. A file with an `ADAPT:`
+  marker cannot be committed, and nothing can be pushed by hand while one is left;
+- what `.claude/settings.json` gets beside the Claude Code hooks:
+  - `worktree.bgIsolation: "none"`: every background session of Claude Code in this project then edits the main checkout
+    directly, unless it was started in a worktree;
+  - a permission to run `python harness` without asking each time;
+  - `idleCompaction: false`: the desktop app then does not compress a session that sits idle. The terminal may not know
+    this setting;
+- that the session of a category will start numbered sessions without asking again, in the terminal as background
+  sessions;
+- if the project is on GitHub or another server: that everything committed on the main branch is sent there by itself,
+  finished tasks as well as plans, issues and discovery documents. In a public repository everybody can read them. The
+  script switches this on when the repository has a remote named `origin`; `"push": false` in `harness.json` switches it
+  off. Nothing is sent to a remote with another name.
+
+**Wait for a yes.** If they want to keep a rule that contradicts the harness, ask which of the two should hold.
+
+## 4. Run it
+
+Run the same command without `--dry-run`. The script overwrites no file. It makes a commit only in a repository that had
+none.
+
+Then work through its list "to do by hand". For an existing CLAUDE.md: keep what is about the project, add the printed
+paragraph and tables, and remove the rules the person agreed to remove, no others.
+
+The script installs the hooks `pre-commit` and `pre-push` in `.git/hooks`. Git does not copy them with a clone: whoever
+clones the project later runs `python harness install-git-hook` there, and Claude is told so when a session starts
+without them.
+
+Outside the project the harness keeps two things in `~/.harness`: the list of projects for the dashboard and the port it
+runs on. The first session in the project or `python harness serve` adds the project to the list; the script itself does
+not.
+
+## 5. Make the parts fit
+
+1. `python harness check` lists every `ADAPT:` marker. Fill each from the project and the person's answers, and delete
+   the marker. Do not guess. What you do not know falls into two cases:
+   - The project will need the answer: write "Not decided: <what>". An agent then asks instead of assuming.
+   - The line has no meaning here, such as screen sizes for a command-line tool or budgets nobody set: delete it.
+
+2. The script ends with a list "examples to rewrite for this project". Go through it. The other examples are neutral and
+   can stay.
+3. Write a skill, an agent or a rule of the project's own where the catalog has none and the person asked for it, or
+   where the project has a procedure that sessions will repeat. A skill is a procedure, an agent is a role, a rule
+   always applies. Add its row to CLAUDE.md. `python harness check` checks the skill.
+4. A project without agents or skills of its own is complete, too. Do not add parts to fill a table.
+5. For an existing project, offer to file the first knowledge pages from its documents and code:
+   `python harness kb new --help`. State only what you have read. This may also become the first task.
+
+## 6. Check and commit
+
+1. Run `python harness check` until it reports no errors.
+2. Show the changes and commit them on the main branch. Files that were never in git may hold secrets: check before you
+   add them.
+
+## 7. GitHub
+
+Skip this if the person does not want it. The skill `github` in the project describes each step. If the project is not
+on GitHub yet, ask whether to put it there now. The person decides between public and private, and creates the empty
+repository or lets you do it.
+
+## 8. Finish
+
+1. If you cloned the skeleton in step 1, delete that clone. A folder the person named stays.
+2. Tell the person what comes next:
+   - Open the project folder in a new session: the main session. In the desktop app say "create the
+     categories", and it starts a session for each category; they appear under it in the sidebar.
+   - In the terminal no session per category is needed: say the sentences below in the one you have. It starts the
+     sessions in the background, and `claude agents` lists them.
+   - Say "start a discovery about ..." in the Discovery session. Its ideas become tasks. If a decision was left open in
+     step 2, propose it as the first topic, in words the person can repeat.
+   - Say "take the next task" in the Tasks session.
+   - `python harness serve` opens the dashboard in the browser.
+   - The ideal task is one prompt and a few more to clarify; then the session is closed, and what matters is in files.
+   - `project/MASTER.md` is the overview: what is planned, in progress, blocked and done.
+
+More parts later: `python <skeleton>/bootstrap.py . --add <parts or groups>`. A newer harness:
+`python harness upgrade --from <skeleton>`.

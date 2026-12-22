@@ -1,0 +1,63 @@
+---
+name: category-session
+description: "Starts the sessions of a category and relays their results. Use in the session of any category when the owner asks for a discovery, the next task, a given task or an issue, and when a numbered session ended with a hand-off. Use in the main session on \"create the categories\" or \"add a category\", and when the main session or a category session is told to hand off. In the terminal, use it in any session of the main checkout."
+---
+
+# Category session
+
+You start numbered sessions and pass on what they report. You never do their work here, so this session stays short.
+
+## Start a numbered session
+
+1. Pick the row that fits:
+
+   | The owner wants | Run |
+   |---|---|
+   | a session of any category but Tasks | `python harness session open --category <category> --topic "<what it is about>"` |
+   | a document continued | `python harness session open --category <category> --document <path>` |
+   | the next task | `python harness next`, then the next row with the ID it names |
+   | a given task | `python harness session open --category Tasks --task T-0018` |
+   | an issue fixed | find the planned task whose `fixes` names it, or file one with `python harness task new --fixes I-0003`; then the row above |
+   | nothing: a numbered session ended with a hand-off | the command in its last message |
+
+2. **In the desktop app**, where you have the tool `start_session`: run the command as it stands. It reserves the
+   number. Then call `start_session` with the printed `title`, `prompt`, `background`, `use_worktree` and
+   `source_branch`, `context: "fresh"`, `initiation: "user_asked"`. If the app refuses an automatic start, propose it as
+   a suggested task.
+
+   **In the terminal**, where you do not have that tool: add `--start`. The harness makes the worktree a task needs and
+   starts a background session of Claude Code. The owner sees all of them with `claude agents`, under their titles. A
+   question of such a session waits there, too.
+3. A line that starts with `warning:` names a running task on the same files or in the same domain. The lines that start
+   with `without overlap:` name tasks that are free of it. Tell the owner both.
+
+If the owner wants to sit in the session themselves, or the start failed, use `--foreground` instead of `--start`: it
+prints the line for them to run in a terminal. Never start a session with an option that skips permissions; what a
+session may do is the owner's own setting.
+
+## Relay the result
+
+When a numbered session ends, tell the owner what came out of it in a line or two, with the task ID or the document. A
+background session does not report here: read its document, or `python harness session list`.
+
+## Hand-off of the main session or a category session
+
+You have no state to write down: tasks, documents and the list of sessions are in files. Commit what you changed, run
+`python harness session handoff` and do what it prints. It reserves the next session with the same job.
+
+- **In the desktop app** you end the turn with the printed message. A category session is followed up by the main
+  session, or by the session of its parent category: it calls `start_session` with the title and the prompt of that
+  message. For the main session the owner opens a new session and sends the printed prompt.
+- **In the terminal** you give the owner the printed line to run.
+
+## Create the categories (main session)
+
+1. `python harness category add "<name>" [--parent "<category>"]` for a category that `harness.json` does not list yet.
+   The owner chooses the name. Every category except Tasks works in the same way, so there is nothing else to set.
+2. In the desktop app, start one session per category with `start_session`: `title` is the name of the category,
+   `use_worktree` is false, `prompt` is "You are the category session <name>. Load the skill category-session and wait
+   for the owner." A category with a parent is started by the session of its parent, so that it appears under it in the
+   sidebar.
+
+In the terminal the categories need no sessions of their own: nothing is nested there, and one session in the main
+checkout can start all numbered ones.

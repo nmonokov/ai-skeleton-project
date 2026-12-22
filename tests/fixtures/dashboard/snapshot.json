@@ -1,0 +1,829 @@
+{
+ "name": "Tidewater",
+ "root": "(demo)",
+ "domains": {
+  "world": "Map, water, weather and time of day",
+  "boats": "Movement, cargo, damage",
+  "saves": "Writing and reading the player's progress",
+  "interface": "Screens, menus, controls",
+  "economy": "Prices, supply and trade"
+ },
+ "tasks": [
+  {
+   "id": "T-0001",
+   "title": "Tile map with sea and land",
+   "status": "completed",
+   "domain": "world",
+   "kind": "feature",
+   "milestone": "Playable harbour",
+   "depends_on": [],
+   "fixes": [],
+   "touches": [],
+   "branch": null,
+   "created": "2026-12-02",
+   "started": "2026-12-02T09:00:00+00:00",
+   "finished": "2026-12-02T15:20:00+00:00",
+   "steps_done": 5,
+   "steps_total": 5,
+   "path": "project/tasks/completed/T-0001-tile-map-with-sea-and-land.md"
+  },
+  {
+   "id": "T-0002",
+   "title": "Boat moves with the wind",
+   "status": "completed",
+   "domain": "boats",
+   "kind": "feature",
+   "milestone": "Playable harbour",
+   "depends_on": [
+    "T-0001"
+   ],
+   "fixes": [],
+   "touches": [],
+   "branch": null,
+   "created": "2026-12-02",
+   "started": "2026-12-03T09:00:00+00:00",
+   "finished": "2026-12-03T17:45:00+00:00",
+   "steps_done": 6,
+   "steps_total": 6,
+   "path": "project/tasks/completed/T-0002-boat-moves-with-the-wind.md"
+  },
+  {
+   "id": "T-0003",
+   "title": "Choose the save format",
+   "status": "completed",
+   "domain": "saves",
+   "kind": "exploration",
+   "milestone": "Playable harbour",
+   "depends_on": [],
+   "fixes": [],
+   "touches": [],
+   "branch": null,
+   "created": "2026-12-02",
+   "started": "2026-12-04T10:00:00+00:00",
+   "finished": "2026-12-04T12:10:00+00:00",
+   "steps_done": 3,
+   "steps_total": 3,
+   "path": "project/tasks/completed/T-0003-choose-the-save-format.md"
+  },
+  {
+   "id": "T-0004",
+   "title": "Tide raises and lowers the water",
+   "status": "completed",
+   "domain": "world",
+   "kind": "feature",
+   "milestone": "Playable harbour",
+   "depends_on": [
+    "T-0001"
+   ],
+   "fixes": [],
+   "touches": [],
+   "branch": null,
+   "created": "2026-12-02",
+   "started": "2026-12-08T08:30:00+00:00",
+   "finished": "2026-12-09T11:00:00+00:00",
+   "steps_done": 7,
+   "steps_total": 7,
+   "path": "project/tasks/completed/T-0004-tide-raises-and-lowers-the-water.md"
+  },
+  {
+   "id": "T-0005",
+   "title": "Boat gets stuck on the quay corner",
+   "status": "completed",
+   "domain": "boats",
+   "kind": "fix",
+   "milestone": "Playable harbour",
+   "depends_on": [],
+   "fixes": [
+    "I-0001"
+   ],
+   "touches": [],
+   "branch": null,
+   "created": "2026-12-02",
+   "started": "2026-12-10T08:30:00+00:00",
+   "finished": "2026-12-10T10:05:00+00:00",
+   "steps_done": 2,
+   "steps_total": 2,
+   "path": "project/tasks/completed/T-0005-boat-gets-stuck-on-the-quay-corner.md"
+  },
+  {
+   "id": "T-0006",
+   "title": "Minimap",
+   "status": "canceled",
+   "domain": "interface",
+   "kind": "feature",
+   "milestone": "Trading",
+   "depends_on": [],
+   "fixes": [],
+   "touches": [],
+   "branch": null,
+   "created": "2026-12-02",
+   "started": null,
+   "finished": "2026-12-11T10:05:00+00:00",
+   "steps_done": 0,
+   "steps_total": 5,
+   "path": "project/tasks/canceled/T-0006-minimap.md"
+  },
+  {
+   "id": "T-0007",
+   "title": "Cargo hold and weight",
+   "status": "in-progress",
+   "domain": "boats",
+   "kind": "feature",
+   "milestone": "Playable harbour",
+   "depends_on": [
+    "T-0002"
+   ],
+   "fixes": [],
+   "touches": [
+    "src/boats/**"
+   ],
+   "branch": "task/T-0007-cargo-hold",
+   "created": "2026-12-02",
+   "started": "2026-12-21T09:12:00+00:00",
+   "finished": null,
+   "steps_done": 3,
+   "steps_total": 6,
+   "path": "project/tasks/in-progress/T-0007-cargo-hold-and-weight.md"
+  },
+  {
+   "id": "T-0008",
+   "title": "Autosave every five minutes",
+   "status": "in-progress",
+   "domain": "saves",
+   "kind": "feature",
+   "milestone": "Playable harbour",
+   "depends_on": [
+    "T-0003"
+   ],
+   "fixes": [],
+   "touches": [
+    "src/saves/**",
+    "src/boats/state.py"
+   ],
+   "branch": "task/T-0008-autosave",
+   "created": "2026-12-02",
+   "started": "2026-12-21T14:40:00+00:00",
+   "finished": null,
+   "steps_done": 1,
+   "steps_total": 4,
+   "path": "project/tasks/in-progress/T-0008-autosave-every-five-minutes.md"
+  },
+  {
+   "id": "T-0009",
+   "title": "Storms damage the hull",
+   "status": "blocked",
+   "domain": "boats",
+   "kind": "feature",
+   "milestone": "Weather",
+   "depends_on": [
+    "T-0007"
+   ],
+   "fixes": [],
+   "touches": [],
+   "branch": "task/T-0009-storms",
+   "created": "2026-12-02",
+   "started": "2026-12-18T12:00:00+00:00",
+   "finished": null,
+   "steps_done": 2,
+   "steps_total": 5,
+   "path": "project/tasks/blocked/T-0009-storms-damage-the-hull.md"
+  },
+  {
+   "id": "T-0010",
+   "title": "Harbour prices change with supply",
+   "status": "planned",
+   "domain": "economy",
+   "kind": "feature",
+   "milestone": "Trading",
+   "depends_on": [
+    "T-0007"
+   ],
+   "fixes": [],
+   "touches": [],
+   "branch": null,
+   "created": "2026-12-02",
+   "started": null,
+   "finished": null,
+   "steps_done": 0,
+   "steps_total": 6,
+   "path": "project/tasks/planned/T-0010-harbour-prices-change-with-supply.md"
+  },
+  {
+   "id": "T-0011",
+   "title": "Trade screen <img src=x onerror=\"document.title='XSS'\">",
+   "status": "planned",
+   "domain": "interface",
+   "kind": "feature",
+   "milestone": "Trading",
+   "depends_on": [
+    "T-0010"
+   ],
+   "fixes": [],
+   "touches": [],
+   "branch": null,
+   "created": "2026-12-02",
+   "started": null,
+   "finished": null,
+   "steps_done": 0,
+   "steps_total": 7,
+   "path": "project/tasks/planned/T-0011-trade-screen-img-src-x-onerror-document.md"
+  },
+  {
+   "id": "T-0012",
+   "title": "Fog reduces how far the player sees",
+   "status": "planned",
+   "domain": "world",
+   "kind": "feature",
+   "milestone": "Weather",
+   "depends_on": [],
+   "fixes": [],
+   "touches": [],
+   "branch": null,
+   "created": "2026-12-02",
+   "started": null,
+   "finished": null,
+   "steps_done": 0,
+   "steps_total": 4,
+   "path": "project/tasks/planned/T-0012-fog-reduces-how-far-the-player-sees.md"
+  },
+  {
+   "id": "T-0013",
+   "title": "Load a save made by an older version",
+   "status": "planned",
+   "domain": "saves",
+   "kind": "chore",
+   "milestone": null,
+   "depends_on": [
+    "T-0008"
+   ],
+   "fixes": [],
+   "touches": [],
+   "branch": null,
+   "created": "2026-12-02",
+   "started": null,
+   "finished": null,
+   "steps_done": 0,
+   "steps_total": 3,
+   "path": "project/tasks/planned/T-0013-load-a-save-made-by-an-older-version.md"
+  },
+  {
+   "id": "T-0014",
+   "title": "Lighthouse beam sweeps across the water at night and wakes the gulls on the breakwater",
+   "status": "planned",
+   "domain": "world",
+   "kind": "feature",
+   "milestone": "Weather",
+   "depends_on": [
+    "T-0012",
+    "T-0004"
+   ],
+   "fixes": [],
+   "touches": [],
+   "branch": null,
+   "created": "2026-12-02",
+   "started": null,
+   "finished": null,
+   "steps_done": 0,
+   "steps_total": 5,
+   "path": "project/tasks/planned/T-0014-lighthouse-beam-sweeps-across-the-water.md"
+  },
+  {
+   "id": "T-0015",
+   "title": "Quay collision shapes",
+   "status": "completed",
+   "domain": "boats",
+   "kind": "feature",
+   "milestone": "Playable harbour",
+   "depends_on": [],
+   "fixes": [],
+   "touches": [],
+   "branch": null,
+   "created": "2026-12-02",
+   "started": "2026-12-12T08:00:00+00:00",
+   "finished": "2026-12-12T13:30:00+00:00",
+   "steps_done": 4,
+   "steps_total": 4,
+   "path": "project/tasks/completed/T-0015-quay-collision-shapes.md"
+  },
+  {
+   "id": "T-0016",
+   "title": "Rope physics prototype",
+   "status": "completed",
+   "domain": "boats",
+   "kind": "feature",
+   "milestone": "Playable harbour",
+   "depends_on": [],
+   "fixes": [],
+   "touches": [],
+   "branch": null,
+   "created": "2026-12-02",
+   "started": "2026-12-13T08:00:00+00:00",
+   "finished": "2026-12-13T14:30:00+00:00",
+   "steps_done": 4,
+   "steps_total": 4,
+   "path": "project/tasks/completed/T-0016-rope-physics-prototype.md"
+  },
+  {
+   "id": "T-0017",
+   "title": "Water shader",
+   "status": "completed",
+   "domain": "world",
+   "kind": "feature",
+   "milestone": "Playable harbour",
+   "depends_on": [],
+   "fixes": [],
+   "touches": [],
+   "branch": null,
+   "created": "2026-12-02",
+   "started": "2026-12-14T08:00:00+00:00",
+   "finished": "2026-12-14T15:30:00+00:00",
+   "steps_done": 4,
+   "steps_total": 4,
+   "path": "project/tasks/completed/T-0017-water-shader.md"
+  },
+  {
+   "id": "T-0018",
+   "title": "Wind direction indicator",
+   "status": "completed",
+   "domain": "interface",
+   "kind": "feature",
+   "milestone": "Playable harbour",
+   "depends_on": [],
+   "fixes": [],
+   "touches": [],
+   "branch": null,
+   "created": "2026-12-02",
+   "started": "2026-12-15T08:00:00+00:00",
+   "finished": "2026-12-15T10:30:00+00:00",
+   "steps_done": 4,
+   "steps_total": 4,
+   "path": "project/tasks/completed/T-0018-wind-direction-indicator.md"
+  },
+  {
+   "id": "T-0019",
+   "title": "Keyboard remapping",
+   "status": "completed",
+   "domain": "interface",
+   "kind": "feature",
+   "milestone": "Playable harbour",
+   "depends_on": [],
+   "fixes": [],
+   "touches": [],
+   "branch": null,
+   "created": "2026-12-02",
+   "started": "2026-12-16T08:00:00+00:00",
+   "finished": "2026-12-16T11:30:00+00:00",
+   "steps_done": 4,
+   "steps_total": 4,
+   "path": "project/tasks/completed/T-0019-keyboard-remapping.md"
+  },
+  {
+   "id": "T-0020",
+   "title": "Pause menu",
+   "status": "completed",
+   "domain": "interface",
+   "kind": "feature",
+   "milestone": "Playable harbour",
+   "depends_on": [],
+   "fixes": [],
+   "touches": [],
+   "branch": null,
+   "created": "2026-12-02",
+   "started": "2026-12-17T08:00:00+00:00",
+   "finished": "2026-12-17T12:30:00+00:00",
+   "steps_done": 4,
+   "steps_total": 4,
+   "path": "project/tasks/completed/T-0020-pause-menu.md"
+  },
+  {
+   "id": "T-0021",
+   "title": "Gull sounds",
+   "status": "completed",
+   "domain": "world",
+   "kind": "feature",
+   "milestone": "Playable harbour",
+   "depends_on": [],
+   "fixes": [],
+   "touches": [],
+   "branch": null,
+   "created": "2026-12-02",
+   "started": "2026-12-18T08:00:00+00:00",
+   "finished": "2026-12-18T13:30:00+00:00",
+   "steps_done": 4,
+   "steps_total": 4,
+   "path": "project/tasks/completed/T-0021-gull-sounds.md"
+  }
+ ],
+ "issues": [
+  {
+   "id": "I-0001",
+   "title": "Boat gets stuck on the quay corner",
+   "status": "closed",
+   "domain": "boats",
+   "severity": "severe",
+   "found_in": "T-0002",
+   "created": "2026-12-03",
+   "closed": "2026-12-10",
+   "path": "project/issues/closed/I-0001-boat-gets-stuck-on-the-quay-corner.md"
+  },
+  {
+   "id": "I-0002",
+   "title": "Saving during a storm loses the cargo",
+   "status": "open",
+   "domain": "saves",
+   "severity": "blocking",
+   "found_in": "T-0009",
+   "created": "2026-12-18",
+   "closed": null,
+   "path": "project/issues/open/I-0002-saving-during-a-storm-loses-the-cargo.md"
+  },
+  {
+   "id": "I-0003",
+   "title": "Boat keeps speed after docking",
+   "status": "open",
+   "domain": "boats",
+   "severity": "severe",
+   "found_in": "T-0002",
+   "created": "2026-12-09",
+   "closed": null,
+   "path": "project/issues/open/I-0003-boat-keeps-speed-after-docking.md"
+  },
+  {
+   "id": "I-0004",
+   "title": "Tide jumps when the clock passes midnight",
+   "status": "open",
+   "domain": "world",
+   "severity": "severe",
+   "found_in": "T-0004",
+   "created": "2026-12-09",
+   "closed": null,
+   "path": "project/issues/open/I-0004-tide-jumps-when-the-clock-passes-midnigh.md"
+  },
+  {
+   "id": "I-0005",
+   "title": "Foam flickers on the map edge",
+   "status": "open",
+   "domain": "world",
+   "severity": "minor",
+   "found_in": "T-0004",
+   "created": "2026-12-09",
+   "closed": null,
+   "path": "project/issues/open/I-0005-foam-flickers-on-the-map-edge.md"
+  },
+  {
+   "id": "I-0006",
+   "title": "Pause menu ignores the Escape key once",
+   "status": "open",
+   "domain": "interface",
+   "severity": "minor",
+   "found_in": "T-0020",
+   "created": "2026-12-18",
+   "closed": null,
+   "path": "project/issues/open/I-0006-pause-menu-ignores-the-escape-key-once.md"
+  },
+  {
+   "id": "I-0007",
+   "title": "Sail colour could follow the owner",
+   "status": "open",
+   "domain": "boats",
+   "severity": "backlog",
+   "found_in": "T-0002",
+   "created": "2026-12-03",
+   "closed": null,
+   "path": "project/issues/open/I-0007-sail-colour-could-follow-the-owner.md"
+  },
+  {
+   "id": "I-0008",
+   "title": "Gulls overlap",
+   "status": "closed",
+   "domain": "world",
+   "severity": "minor",
+   "found_in": "T-0021",
+   "created": "2026-12-18",
+   "closed": "2026-12-19",
+   "path": "project/issues/closed/I-0008-gulls-overlap.md"
+  }
+ ],
+ "knowledge": [
+  {
+   "slug": "world/tides",
+   "title": "Tides",
+   "summary": "How the water level changes and who asks for it.",
+   "domain": "world",
+   "owns": [
+    "tide",
+    "water level",
+    "tide clock"
+   ],
+   "sources": [
+    "src/world/tides.py"
+   ],
+   "tasks": [
+    "T-0004"
+   ],
+   "path": "project/knowledge/world/tides.md"
+  },
+  {
+   "slug": "world/tile-map",
+   "title": "Tile map",
+   "summary": "The grid, tile kinds and how chunks load.",
+   "domain": "world",
+   "owns": [
+    "tile",
+    "chunk"
+   ],
+   "sources": [
+    "src/world/map.py",
+    "src/world/chunks.py"
+   ],
+   "tasks": [
+    "T-0001"
+   ],
+   "path": "project/knowledge/world/tile-map.md"
+  },
+  {
+   "slug": "boats/movement",
+   "title": "Boat movement",
+   "summary": "Wind, sail angle and speed.",
+   "domain": "boats",
+   "owns": [
+    "wind force",
+    "sail angle"
+   ],
+   "sources": [
+    "src/boats/movement.py"
+   ],
+   "tasks": [
+    "T-0002",
+    "T-0005"
+   ],
+   "path": "project/knowledge/boats/movement.md"
+  },
+  {
+   "slug": "boats/collision",
+   "title": "Collision with quays",
+   "summary": "Shapes and the order of checks.",
+   "domain": "boats",
+   "owns": [
+    "quay shape"
+   ],
+   "sources": [
+    "src/boats/collision.py"
+   ],
+   "tasks": [
+    "T-0015"
+   ],
+   "path": "project/knowledge/boats/collision.md"
+  },
+  {
+   "slug": "saves/format",
+   "title": "Save format",
+   "summary": "One JSON file per slot, with a version number.",
+   "domain": "saves",
+   "owns": [
+    "save slot",
+    "save version"
+   ],
+   "sources": [
+    "src/saves/format.py"
+   ],
+   "tasks": [
+    "T-0003"
+   ],
+   "path": "project/knowledge/saves/format.md"
+  }
+ ],
+ "discovery": [
+  {
+   "slug": "ideas/night-sailing",
+   "title": "Night sailing",
+   "summary": "What the player can do after dark, and what the lighthouse is for.",
+   "status": "refined",
+   "category": "Ideas",
+   "domain": "world",
+   "tasks": [
+    "T-0012",
+    "T-0014"
+   ],
+   "path": "project/discovery/ideas/night-sailing.md"
+  },
+  {
+   "slug": "discovery/trading-loop",
+   "title": "Trading loop",
+   "summary": "Prices, supply and why a player returns to a harbour.",
+   "status": "refined",
+   "category": "Discovery",
+   "domain": "economy",
+   "tasks": [
+    "T-0010",
+    "T-0011"
+   ],
+   "path": "project/discovery/discovery/trading-loop.md"
+  },
+  {
+   "slug": "discovery/smuggling",
+   "title": "Smuggling",
+   "summary": "Loose notes on hidden cargo and patrols.",
+   "status": "draft",
+   "category": "Discovery",
+   "domain": "economy",
+   "tasks": [],
+   "path": "project/discovery/discovery/smuggling.md"
+  },
+  {
+   "slug": "3d-models/boat-hulls",
+   "title": "Boat hulls",
+   "summary": "Sizes, polygon budget and naming.",
+   "status": "absorbed",
+   "category": "3D Models",
+   "domain": "boats",
+   "tasks": [
+    "T-0002"
+   ],
+   "path": "project/discovery/3d-models/boat-hulls.md"
+  }
+ ],
+ "sessions": [
+  {
+   "number": "1",
+   "title": "Discovery 1 (01.12.2026)",
+   "category": "Discovery",
+   "task": null,
+   "claude_session_id": "00000000-0000-4000-8000-000000000001",
+   "branch": "main",
+   "worktree": null,
+   "started": "2026-12-01T09:00:00+00:00",
+   "last_seen": "2026-12-01T16:00:00+00:00",
+   "context_share": 0.76,
+   "state": "handed-off",
+   "files": []
+  },
+  {
+   "number": "2",
+   "title": "Discovery 2 (14.12.2026)",
+   "category": "Discovery",
+   "task": null,
+   "claude_session_id": "00000000-0000-4000-8000-000000000002",
+   "branch": "main",
+   "worktree": null,
+   "started": "2026-12-14T09:00:00+00:00",
+   "last_seen": "2026-12-22T00:58:00+00:00",
+   "context_share": 0.41,
+   "state": "active",
+   "files": [
+    "discovery/discovery/smuggling.md"
+   ]
+  },
+  {
+   "number": "1",
+   "title": "Ideas 1 (16.12.2026)",
+   "category": "Ideas",
+   "task": null,
+   "claude_session_id": "00000000-0000-4000-8000-000000000003",
+   "branch": "main",
+   "worktree": null,
+   "started": "2026-12-16T09:00:00+00:00",
+   "last_seen": "2026-12-16T11:00:00+00:00",
+   "context_share": 0.33,
+   "state": "ended",
+   "files": []
+  },
+  {
+   "number": "0007",
+   "title": "Task 0007 (21.12.2026)",
+   "category": "Tasks",
+   "task": "T-0007",
+   "claude_session_id": "00000000-0000-4000-8000-000000000004",
+   "branch": "task/T-0007-cargo-hold",
+   "worktree": "cargo-hold",
+   "started": "2026-12-21T09:12:00+00:00",
+   "last_seen": "2026-12-21T18:20:00+00:00",
+   "context_share": 0.75,
+   "state": "handed-off",
+   "files": [
+    "src/boats/cargo.py"
+   ]
+  },
+  {
+   "number": "0007-2",
+   "title": "Task 0007-2 (21.12.2026)",
+   "category": "Tasks",
+   "task": "T-0007",
+   "claude_session_id": "00000000-0000-4000-8000-000000000005",
+   "branch": "task/T-0007-cargo-hold",
+   "worktree": "cargo-hold",
+   "started": "2026-12-21T18:21:00+00:00",
+   "last_seen": "2026-12-22T01:00:00+00:00",
+   "context_share": 0.68,
+   "state": "active",
+   "files": [
+    "src/boats/cargo.py",
+    "src/boats/state.py"
+   ]
+  },
+  {
+   "number": "0008",
+   "title": "Task 0008 (21.12.2026)",
+   "category": "Tasks",
+   "task": "T-0008",
+   "claude_session_id": "00000000-0000-4000-8000-000000000006",
+   "branch": "task/T-0008-autosave",
+   "worktree": "autosave",
+   "started": "2026-12-21T14:40:00+00:00",
+   "last_seen": "2026-12-22T00:51:00+00:00",
+   "context_share": 0.22,
+   "state": "active",
+   "files": [
+    "src/saves/autosave.py",
+    "src/boats/state.py"
+   ]
+  },
+  {
+   "number": "0009",
+   "title": "Task 0009 (18.12.2026)",
+   "category": "Tasks",
+   "task": "T-0009",
+   "claude_session_id": "00000000-0000-4000-8000-000000000007",
+   "branch": "task/T-0009-storms",
+   "worktree": "storms",
+   "started": "2026-12-18T12:00:00+00:00",
+   "last_seen": "2026-12-18T17:00:00+00:00",
+   "context_share": 0.81,
+   "state": "ended",
+   "files": [
+    "src/boats/hull.py"
+   ]
+  },
+  {
+   "number": "1",
+   "title": "3D Models 1 (17.12.2026)",
+   "category": "3D Models",
+   "task": null,
+   "claude_session_id": "00000000-0000-4000-8000-000000000008",
+   "branch": "main",
+   "worktree": null,
+   "started": "2026-12-17T09:00:00+00:00",
+   "last_seen": "2026-12-17T10:00:00+00:00",
+   "context_share": null,
+   "state": "ended",
+   "files": []
+  }
+ ],
+ "context": {
+  "warn_share": 0.65,
+  "handoff_share": 0.75,
+  "window": 200000
+ },
+ "categories": [
+  {
+   "name": "Discovery",
+   "kind": "discovery",
+   "parent": null
+  },
+  {
+   "name": "Ideas",
+   "kind": "discovery",
+   "parent": null
+  },
+  {
+   "name": "Tasks",
+   "kind": "implementation",
+   "parent": null
+  },
+  {
+   "name": "Assets",
+   "kind": "discovery",
+   "parent": null
+  },
+  {
+   "name": "3D Models",
+   "kind": "discovery",
+   "parent": "Assets"
+  },
+  {
+   "name": "Music",
+   "kind": "discovery",
+   "parent": "Assets"
+  }
+ ],
+ "messages": [
+  {
+   "from": "Task 0007-2 (21.12.2026)",
+   "to": "Task 0008 (21.12.2026)",
+   "text": "src/boats/state.py was edited in both sessions.",
+   "created": "2026-12-22T00:50:00+00:00"
+  }
+ ],
+ "problems": [
+  {
+   "level": "error",
+   "path": "project/issues/open/I-0005-foam-flickers-on-the-map-edge.md",
+   "message": "Section \"Why not fixed now\" is missing"
+  },
+  {
+   "level": "warning",
+   "path": "project/knowledge/world/tile-map.md",
+   "message": "src/world/chunks.py changed after this page was last updated"
+  }
+ ]
+}
