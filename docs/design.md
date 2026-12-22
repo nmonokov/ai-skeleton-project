@@ -72,20 +72,33 @@ reads it only when there is no CLAUDE.md.
 
 ## 3. Two phases
 
-Both run side by side for the whole life of a project. A session belongs to one of them.
+Work on a project is of two kinds: finding out what to build, and building it. They need different rules, so the harness
+treats them differently. Both go on side by side for the whole life of a project, and each session does one of them.
 
-| | Discovery | Implementation |
-|---|---|---|
-| Purpose | Find out what to build | Build it |
-| Agents, if the project has them | product-manager, architect, game-designer, ux-designer | developer, reviewer, perf-reviewer, ui-developer |
-| Agents for both | scout, code-base-master, designer, modeler | the same |
-| Categories | Every category except Tasks, whatever its name | Tasks |
-| Freedom | Content and files are free. Documents keep their place, header and the no-duplicates rule | Everything in this document is enforced |
-| Output | Discovery documents and files of any kind; tasks in `project/tasks/planned/` once an idea is refined | Merged code, updated knowledge pages |
-| Works in | The main checkout, and commits there at any time | Its own branch and worktree |
+**Discovery** is thinking. You talk with Claude, research, sketch, try things out, and nobody asks for steps or checks.
+Every category except Tasks works this way, whatever its name.
 
-A discovery session does not have to end in tasks. A loose document is a valid result; `task new --from <document>` cuts
-it into tasks later, and the document then lists them.
+- *What comes out*: documents in `project/discovery/`, and any other files the topic needs, such as pictures or models.
+  When an idea is clear enough, it is cut into tasks. That is not a must: a loose document is a good result, too.
+  `task new --from <document>` can turn it into tasks later, and the document then lists them.
+- *What is still checked*: a document lies in its folder, has a title and a summary, and does not repeat another one.
+  What it says and how is free.
+- *Where*: in the main folder of the project. The files are committed there at any time.
+
+**Implementation** is building. It happens only in Tasks, and here every rule of this page applies.
+
+- *What comes out*: finished code, and knowledge pages that describe it.
+- *What is checked*: the size of the task, its steps, the project's own tests, the knowledge pages. Section 7 has the list.
+- *Where*: in a separate copy of the project with its own branch (a git worktree). Unfinished code never lies in the main
+  folder, and two tasks can run at the same time. The result comes into the main folder when the task is completed.
+
+The catalog has agents for both. They are optional.
+
+| For | Agents |
+|---|---|
+| Discovery | product-manager, architect, game-designer, ux-designer |
+| Implementation | developer, reviewer, perf-reviewer, ui-developer |
+| Both | scout, code-base-master, designer, modeler |
 
 ## 4. Project layout
 
