@@ -65,12 +65,23 @@ CHANCE = 0.10
 FEWEST_PAIRS = 5  # fewer cannot reach CHANCE even if all agree
 TOO_EASY = 90
 
+# Rules that a project gets together are compared together: with all of them against none
+SETS = {"code-rules": ["karpathy-guidelines", "coding-style", "testing", "performance"]}
+
 
 # --- parts and cases -------------------------------------------------------------------------------------------------
 
 def catalog_parts():
     listed = json.loads((CATALOG / "catalog.json").read_text(encoding="utf-8"))["parts"]
-    return {part["id"]: part for part in listed}
+    parts = {part["id"]: part for part in listed}
+    sets = {name: {"id": name, "kind": "rule", "members": members} for name, members in SETS.items()
+            if all(member in parts for member in members)}
+    return parts | sets
+
+
+def members_of(part):
+    parts = catalog_parts()
+    return [parts[name] for name in part["members"]] if "members" in part else [part]
 
 
 def load_case(name):
@@ -88,6 +99,10 @@ def cases_of(part_id):
 
 def install_part(part, project):
     """Copies one part to where Claude Code looks for it. An agent goes into the command instead: see role_options."""
+    for member in part.get("members", []):
+        install_part(catalog_parts()[member], project)
+    if "members" in part:
+        return
     source = CATALOG / part["path"]
     if part["kind"] == "skill":
         shutil.copytree(source, project / ".claude" / "skills" / source.name)
@@ -255,7 +270,7 @@ def tool_calls(events):
 
 def look_into(events, part, project):
     """Whether the part was opened, which of its files were read, and which paths outside its folder the run used."""
-    source = CATALOG / part["path"]
+    source = CATALOG / part.get("path", "")
     names = {path.name for path in source.rglob("*.md")} if part["kind"] == "skill" else set()
     home = str(project).replace("\\", "/").lower()
     opened, read, outside = False, set(), set()
@@ -347,7 +362,11 @@ def loaded_instructions(folder, project):
 
 def without_names(text, part):
     """The result may name the part it was made with; the judge must not learn it."""
-    return re.sub(re.escape(part["id"]), "[...]", text, flags=re.I)
+    for name in (re.escape(member["id"]) for member in members_of(part)):
+        # An everyday word such as "testing" or performance.now() names a rule only as a file or in backticks
+        pattern = name if "-" in name else rf"(?<=rules/){name}\b|(?<=`){name}(?=`)|\b{name}(?=\.md)"
+        text = re.sub(pattern, "[...]", text, flags=re.I)
+    return text
 
 
 def judge_once(pair, swapped, work, model, effort):
@@ -506,6 +525,10 @@ def command_run(options, work):
                              "model": options.model, "effort": options.effort})
     data = load_results(options.name)
     key = lambda run: (run["part"], run["case"], run["side"], run["repeat"], run["model"], run["effort"])
+    for source in options.reuse:
+        data["runs"] += [run | {"part": options.part[0]} for run in load_results(source)["runs"]
+                         if run["side"] == "without" and run["id"] not in {kept["id"] for kept in data["runs"]}
+                         and run["repeat"] <= options.repeats and run["case"] in {name for _, name in wanted}]
     data["runs"] = [run for run in data["runs"] if "failed" not in run]
     finished = set(map(key, data["runs"]))
     jobs = [job for job in jobs
@@ -586,7 +609,8 @@ def unequal(data):
     for pair in pairs_of(data):
         part, one, other = pair["part"], pair["with"], pair["without"]
         where = f"{pair['case']} {pair['repeat']}"
-        own = {part["id"], Path(part["path"]).name, f".claude/{part['path']}"}
+        own = {name for one_part in members_of(part)
+               for name in (one_part["id"], Path(one_part["path"]).name, f".claude/{one_part['path']}")}
         for field in ("skills", "tools", "agents", "mcp", "instructions", "version"):
             left = set(one[field] if isinstance(one[field], list) else [one[field]])
             right = set(other[field] if isinstance(other[field], list) else [other[field]])
@@ -656,7 +680,8 @@ def report_text(name, data):
         lengths = [p["with"]["first_request"] - p["without"]["first_request"] for p in pairs
                    if p["with"].get("first_request") and p["without"].get("first_request")]
         if pairs[0]["part"]["kind"] == "rule" and lengths:
-            lines += ["", f"The rule adds {statistics.median(lengths):,.0f} tokens to every request of a session."]
+            subject = "The rules add" if "members" in pairs[0]["part"] else "The rule adds"
+            lines += ["", f"{subject} {statistics.median(lengths):,.0f} tokens to every request of a session."]
         for case in sorted({p["case"] for p in pairs}):
             group = [p for p in pairs if p["case"] == case]
             lines += ["", f"### {case}", "", "| Check | Kind | without | with |", "|---|---|---|---|"]
@@ -717,6 +742,8 @@ def main():
     run.add_argument("--repeats", type=int, default=3)
     run.add_argument("--opened", type=int, default=0, help="in this many repeats the skill is opened for the agent")
     run.add_argument("--baseline", action="store_true", help="only the runs without the part: is the task hard enough?")
+    run.add_argument("--reuse", nargs="*", default=[], metavar="RESULT",
+                     help="take the runs without the part from these results: they are the same for every part")
     run.add_argument("--dry", action="store_true", help="only list the runs")
     for name in ("judge", "report", "check"):
         commands.add_parser(name).add_argument("name")

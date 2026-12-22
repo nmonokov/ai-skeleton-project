@@ -79,6 +79,15 @@ class Isolation(unittest.TestCase):
         self.assertEqual(read, ["phrases.md"])
         self.assertEqual(outside, ["Read ../../2/project/x.js"])
 
+    def test_a_set_of_rules_is_installed_whole_and_hidden_from_the_judge(self):
+        part = run.catalog_parts()["code-rules"]
+        with tempfile.TemporaryDirectory() as folder:
+            run.install_part(part, Path(folder))
+            found = {path.stem for path in (Path(folder) / ".claude" / "rules").iterdir()}
+        self.assertEqual(found, set(run.SETS["code-rules"]))
+        self.assertEqual(run.without_names("`testing`, performance.md, coding-style", part), "`[...]`, [...].md, [...]")
+        self.assertEqual(run.without_names("performance.now() in testing", part), "performance.now() in testing")
+
     def test_the_first_request_holds_what_is_read_before_the_work(self):
         usage = {"input_tokens": 3, "cache_creation_input_tokens": 400, "cache_read_input_tokens": 5000}
         events = [{"type": "system"}, {"type": "assistant", "message": {"usage": usage}},

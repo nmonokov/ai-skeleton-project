@@ -96,7 +96,12 @@ A skill that helps but stays shut needs a better description, not removal.
 
 **Rules** are loaded in every session. Each is tested on tasks it is about and on ordinary tasks it is not about. On the
 second kind the wanted result is "no difference" at a small price. The runs without a rule are the same for all rules on
-the same task, so they are done once. The length of every rule in tokens is counted from the first request of the runs.
+the same task, so they are done once and taken over with `--reuse`. The length of every rule in tokens is counted from the first request of the runs.
+
+Rules that a project always gets together are compared as a set (`SETS` in `run.py`), all of them against none: they may
+contradict or repeat each other, and one alone would show neither. If the set helps, the next question is which of them
+does it. The two kinds of tasks get a verdict each. On the tasks the rules are about, "no difference" means that they are
+not needed; on ordinary ones it is what one hopes for, and the price decides.
 
 **Agents.** Both sides start as an agent called `worker` with the same tools, the same model and the same task. One has
 the role text, the other one sentence: do the task and report. This tests the text. The model that a role names is a
