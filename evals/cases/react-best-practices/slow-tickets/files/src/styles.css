@@ -1,0 +1,8 @@
+body { margin: 0; font: 15px/1.5 system-ui, sans-serif; color: #222; }
+.header { display: flex; gap: 12px; padding: 12px 20px; border-bottom: 1px solid #ddd; }
+.tickets { padding: 20px; }
+.tickets.narrow { padding: 8px; }
+.tools { display: flex; gap: 8px; margin-bottom: 12px; }
+.selected { background: #eef3ff; }
+.dialog { position: fixed; inset: 20% 30%; padding: 20px; background: #fff; border: 1px solid #ccc; }
+.error { color: #b3261e; }
