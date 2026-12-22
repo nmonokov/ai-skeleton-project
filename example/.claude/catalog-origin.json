@@ -1,7 +1,7 @@
 {
   "harness": {
     "path": ".claude/rules/harness.md",
-    "version": "89449d07d4495a54"
+    "version": "e6dca19a77b1457c"
   },
   "category-session": {
     "path": ".claude/skills/category-session",
@@ -9,11 +9,11 @@
   },
   "discovery-session": {
     "path": ".claude/skills/discovery-session",
-    "version": "9728b03b84c35d7e"
+    "version": "1a06ecbb95341020"
   },
   "task-session": {
     "path": ".claude/skills/task-session",
-    "version": "cee0d9a06d294ba3"
+    "version": "95e43912a7c9e120"
   },
   "github": {
     "path": ".claude/skills/github",
@@ -45,7 +45,7 @@
   },
   "architect": {
     "path": ".claude/agents/architect.md",
-    "version": "5c561a5b78ec7fe4"
+    "version": "088229778c4f2303"
   },
   "minimal-code": {
     "path": ".claude/skills/minimal-code",

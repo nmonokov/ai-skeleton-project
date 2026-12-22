@@ -20,7 +20,17 @@ A boat carries crates, and a full hold makes it **slower to turn**. The player s
 - [[boats/movement]] owns wind force and sail angle
 - [[world/tides|the tide clock]] decides when a heavy boat can leave
 - [[boats/ballast]] does not exist yet
+- [[discovery/ideas/night-sailing]]: what a heavy boat does without wind
 - `src/boats/movement.py`
+
+## Details
+
+| Hold | Turning speed |
+|---|---|
+| empty | full |
+| full | half |
+
+- A crate weighs 1; the hold takes 12.
 
 ## Steps
 

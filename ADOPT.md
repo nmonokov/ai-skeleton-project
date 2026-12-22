@@ -165,7 +165,8 @@ repository or lets you do it.
      step 2, propose it as the first topic, in words the person can repeat.
    - Say "take the next task" in the Tasks session.
    - `python harness serve` opens the dashboard in the browser.
-   - The ideal task is one prompt and a few more to clarify; then the session is closed, and what matters is in files.
+   - A task is what one session finishes: a result to try, not a tiny step and not a whole feature. The person says "take
+     the next task", tries the result, and the session is closed. What matters is in files.
    - `project/MASTER.md` is the overview: what is planned, in progress, blocked and done.
 
 More parts later: `python <skeleton>/bootstrap.py . --add <parts or groups>`. A newer harness:

@@ -167,7 +167,10 @@ function resolve(ref) {
 
 function link(kind, target) {
   let ref = target;
-  if (kind === "page") ref = `page:${target.replace(/\.md$/, "")}`;
+  if (kind === "page") {
+    const name = target.split("#")[0].trim().replace(/\.md$/, "");
+    ref = /^discovery\/[^/]+\/[^/]+$/.test(name) ? `document:${name.slice("discovery/".length)}` : `page:${name}`;
+  }
   if (kind === "path") {
     const path = relativePath(target);
     if (!path) return null;

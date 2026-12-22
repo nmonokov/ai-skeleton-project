@@ -62,7 +62,7 @@ def _brief(root, options):
 def _context(root, options):
     import briefing
     found = briefing.reading_list(root, options.task)
-    lines = ["Read first:", *(f"- {item['path']}: {item['title']} ({item['why']})" for item in found["first"])]
+    lines = ["Read first:", *(_reading_line(item) for item in found["first"])]
     if found["open"]:
         lines += ["", "Open issues of the domain, to know about:"]
         lines += [f"- {item['path']}: {item['title']} ({item['why']})" for item in found["open"]]
@@ -70,6 +70,14 @@ def _context(root, options):
     lines += [f"- {item['path']}: {item['title']} ({item['why']})" for item in found["second"]] or ["- nothing"]
     lines += ["", "If neither has the answer, tell the owner. Do not invent one."]
     _show(options, found, "\n".join(lines))
+
+
+def _reading_line(item):
+    if not item["path"]:
+        return f"- {item['note']} ({item['why']})"
+    title = f": {item['title']}" if item["title"] else ""
+    note = f": {item['note']}" if item.get("note") else ""
+    return f"- {item['path']}{title} ({item['why']}){note}"
 
 
 def _where(root, options):
@@ -122,7 +130,8 @@ def _sync(root, options):
 
 def _task_new(root, options):
     import tasks
-    sections = tasks.make_sections(_text(options.body), options.goal, options.context, options.step, options.accept)
+    sections = tasks.make_sections(_text(options.body), options.goal, options.context, options.detail, options.step,
+                                   options.accept)
     result, notes = tasks.new(root, options.title, options.domain, options.kind, sections, options.milestone,
                               options.depends_on, options.fixes, options.touches, options.source)
     _show(options, result, f"{result['id']} planned: {result['path']}", notes)
@@ -131,7 +140,7 @@ def _task_new(root, options):
 def _task_split(root, options):
     import tasks
     result, notes = tasks.split(root, options.id, options.title, options.goal, options.steps, options.acceptance,
-                                options.accept)
+                                options.accept, options.details)
     _show(options, result, f"{result['id']} planned, it waits for {options.id}: {result['path']}", notes)
 
 
@@ -401,20 +410,26 @@ def _parser():
 
     task = family("task", "move a task through its life")
     add(task, "new", _task_new, "file a planned task on the main branch",
-        argument("--title", required=True), argument("--domain", required=True),
+        argument("--title", required=True),
+        argument("--domain", required=True, help="the main one; `touches` may lie in others"),
         argument("--kind", required=True, choices=documents.TASK_KINDS),
-        argument("--goal"), argument("--context", help="a [[domain/page]] link or `path`, repeatable", **many),
+        argument("--goal"),
+        argument("--context", help="what to read, repeatable: [[domain/page]], [[discovery/<category>/<name>]] or `path`, "
+                                   "then the part that matters", **many),
+        argument("--detail", help="a number, rule, state or edge case of this task alone, repeatable", **many),
         argument("--step", help="repeatable", **many),
         argument("--accept", help="checkable statement, repeatable", **many),
-        argument("--body", help="Markdown text of the sections instead of the four options; - reads stdin"),
+        argument("--body", help="Markdown text of the sections instead of the options above; - reads stdin"),
         argument("--milestone", default=""), argument("--depends-on", help="task ID, repeatable", **many),
         argument("--fixes", help="issue ID, repeatable", **many),
         argument("--touches", help="path pattern such as src/auth/**, repeatable", **many),
-        argument("--from", dest="source", help="discovery document the task was cut from"))
+        argument("--from", dest="source", help="discovery document the task was cut from; it is added to Context"))
     add(task, "split", _task_split, "move steps into a new task that waits for this one", task_id,
         argument("--title", required=True), argument("--goal", required=True),
         argument("--steps", required=True, type=_numbers, help="numbers of the steps to move: 5,6,7"),
         argument("--acceptance", type=_numbers, default=[], help="numbers of the statements to move"),
+        argument("--details", type=_numbers, default=[],
+                 help="numbers of the entries of Details to move; an entry is a list item, a paragraph or a table"),
         argument("--accept", help="new statement for the new task, repeatable", **many))
     add(task, "claim", _task_claim, "take a task on this branch", task_id,
         argument("--resume", action="store_true", help="continue a task of an earlier session"), force)

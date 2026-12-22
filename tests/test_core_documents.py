@@ -10,6 +10,7 @@ from test_core_support import HARNESS, PAGE_BODY, ProjectTest, git  # first: it 
 import documents
 import headers
 import patterns
+import references
 import store
 from errors import HarnessError
 
@@ -38,6 +39,23 @@ class Headers(unittest.TestCase):
         self.assertEqual([name for name, _ in document.sections], ["Goal", "Steps"])
         self.assertEqual(document.text(), text)
         self.assertEqual(documents.parse(document.path, text.replace("\n", "\r\n").replace("\r\n", "\n")).text(), text)
+
+
+class References(unittest.TestCase):
+    def test_entries_of_context(self):
+        text = ("- [[account/mfa#codes|the page]]: codes,\n  see [[cart/total]]\n- `src/a.py:12`, `src/b.py` and [[discovery/ideas/sound]]\n"
+                "- https://example.org\n\n- `src/c/`")
+        task = documents.Document("task", "x", {}, [["Context", text]])
+        self.assertEqual([(entry.path, entry.note) for entry in references.context(task)], [
+            ("project/knowledge/account/mfa.md", "codes, see [[cart/total]]"), ("src/a.py", ""), ("src/b.py", ""),
+            ("project/discovery/ideas/sound.md", ""), ("", "https://example.org"), ("src/c/", "")])
+
+    def test_blocks(self):
+        text = "Intro\nmore\n\n| a |\n|---|\n\n- one\n  - nested\n\n  more\n- two\n1. three\n\n```\n- code\n\nx\n```\n"
+        self.assertEqual([block.strip() for block in documents.blocks(text)],
+                         ["Intro\nmore", "| a |\n|---|", "- one\n  - nested\n\n  more", "- two", "1. three",
+                          "```\n- code\n\nx\n```"])
+        self.assertEqual(documents.blocks(""), [])
 
 
 class Patterns(unittest.TestCase):
@@ -140,7 +158,7 @@ class Checks(ProjectTest):
         found = self.problems()
         self.assertIn("notes/plan.md: stray Markdown file", found)
         self.assertIn("project/tasks/planned/step-1/notes.md: this is not a place", found)
-        self.assertIn("project/knowledge/account/mfa.md: [[cart/nothing]] leads to no knowledge page", found)
+        self.assertIn("project/knowledge/account/mfa.md: [[cart/nothing]] leads to no document", found)
         self.assertNotIn("cart/code", found)
         self.assertIn('"totals" is already owned by', found)
         self.assertIn("source src/gone.py matches no file", found)
@@ -160,6 +178,77 @@ class Checks(ProjectTest):
                         '"Steps" has no checkboxes', 'has no section "Progress"', "depends on itself",
                         "depends_on names T-9", "T-0001 exists twice", "the limit is 120", "the file has no header"):
             self.assertIn(message, found)
+
+    def test_details_are_optional_and_limited(self):
+        path = f"project/tasks/planned/{self.new_task()}-second-factor.md"
+        self.assertNotIn("## Details", (self.root / path).read_text(encoding="utf-8"))
+        text = (self.root / path).read_text(encoding="utf-8")
+        for lines, message in ((41, '"Details" has 41 lines, the limit is 40'), (0, 'section "Details" is empty')):
+            details = "".join(f"- Code {number} is refused\n" for number in range(lines))
+            self.write(self.root, path, text.replace("## Steps", f"## Details\n\n{details}\n## Steps"))
+            self.assertIn(message, self.problems())
+        self.write(self.root, path, text.replace("## Steps", "## Details\n\n| Code | Lives |\n|---|---|\n| mail | 10 min |\n\n## Steps"))
+        self.assert_valid(self.root)
+
+    def test_what_context_names_exists(self):
+        path = f"project/tasks/planned/{self.new_task()}-second-factor.md"
+        text = (self.root / path).read_text(encoding="utf-8")
+
+        def with_context(entry):
+            self.write(self.root, path, text.replace("- `src/auth.py`", entry))
+
+        for entry in ("- `src/auth.py:3-9`: the sign-in", "- `src/`", "- `src/*.py`, `check.py` and `./README.md`",
+                      "- https://example.org/totp", "- the function `sign_in`"):
+            with_context(entry)
+            self.assertIn("0 errors, 0 warnings", self.ok(self.root, "check"), entry)
+        with_context("- `src/codes.py`: how a code is made")
+        self.assertIn("Context names src/codes.py, which does not exist. Fix: correct the path", self.problems())
+        with_context("- [[discovery/ideas/nothing]]")
+        self.assertIn("[[discovery/ideas/nothing]] leads to no document", self.problems())
+        self.assertNotIn("Context names", self.problems())
+
+    def test_context_may_name_a_file_that_another_task_creates(self):
+        maker = self.new_task("Make codes", "account", "--touches", "src/codes/**")
+        reader = self.new_task("Ask for a code", "account", "--context", "`src/codes/totp.py`")
+        output = self.ok(self.root, "check")
+        self.assertIn(f"Context names src/codes/totp.py, which does not exist yet; {maker} covers it by `touches`. "
+                      f"Fix: add {maker} to depends_on", output)
+        between = self.new_task("Store codes", "account", "--depends-on", maker)
+        path = next((self.root / "project/tasks/planned").glob(f"{reader}*"))
+        path.write_text(path.read_text(encoding="utf-8").replace("created:", f"depends_on: [{between}]\ncreated:"),
+                        encoding="utf-8")
+        self.ok(self.root, "render")
+        self.assertIn("0 errors, 0 warnings", self.ok(self.root, "check"))
+
+    def test_a_running_task_may_delete_what_it_was_told_to_read(self):
+        task = self.new_task("Move the sign-in", "account", "--touches", "src/auth.py")
+        reader = self.new_task("Read the sign-in", "account")
+        tree = self.worktree("w")
+        self.ok(tree, "task", "claim", task)
+        (tree / "src/auth.py").unlink()
+        self.ok(tree, "render")
+        code, output, _ = self.run_cli(tree, "check")
+        self.assertNotRegex(output, rf"{task}\S*: Context names")
+        self.assertRegex(output, rf"warning: \S*{reader}\S*: Context names src/auth.py, which does not exist yet; {task}")
+
+    def test_a_task_and_a_page_may_say_what_their_discovery_document_says(self):
+        rule = "A code from the letter is accepted for 30 days after it was printed, once, and never on a new device"
+        document = self.ok_json(self.root, "discovery", "new", "--category", "Ideas", "--title", "Codes", "--summary",
+                                "How a code reaches the customer")["path"]
+        self.write(self.root, document, (self.root / document).read_text(encoding="utf-8")
+                   + f"\n| Code | Lives |\n|---|---|\n| mail | 10 min |\n\n1. {rule}.\n")
+        self.new_page(self.root, "account/codes", "sign-in code")
+        page = self.root / "project/knowledge/account/codes.md"
+        page.write_text(page.read_text(encoding="utf-8").replace("None yet.", f"{rule}."), encoding="utf-8")
+        self.assertIn(" repeats ", self.problems())  # nothing is planned yet: the page alone owns it
+        git(self.root, "add", "-A")
+        git(self.root, "commit", "--quiet", "-m", "documents")
+        task = self.new_task("Mail", "account", "--from", document, "--detail", "A mailed code lives 10 min, a printed one 30 days",
+                             "--accept", "A printed code is refused after 30 days and on its second use")
+        self.assert_valid(self.root)
+        path = next((self.root / "project/tasks/planned").glob(f"{task}*"))
+        path.write_text(path.read_text(encoding="utf-8").replace("- A mailed", f"- {rule}\n- A mailed"), encoding="utf-8")
+        self.assertRegex(self.problems(), rf"{task}.* repeats project/|project/.* repeats .*{task}")
 
     def test_a_task_is_finished_only_by_the_harness(self):
         path = f"project/tasks/planned/{self.new_task()}-second-factor.md"

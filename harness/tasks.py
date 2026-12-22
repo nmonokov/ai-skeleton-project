@@ -6,6 +6,7 @@ import config as configuration
 import documents
 import gitrepo
 import patterns
+import references
 import registry
 import store
 import workspace
@@ -36,14 +37,40 @@ def new(root, title, domain, kind, sections, milestone="", depends_on=(), fixes=
             "depends_on": list(depends_on), "fixes": list(fixes), "touches": list(touches), "created": store.now(),
         }, sections)
         change = Change()
-        change.put(task)
         if source:
             document = copy.deepcopy(_discovery_document(project, source))
             document.headers["tasks"] = [*document.get("tasks"), identifier]
+            if document.get("status") == "absorbed":  # there is something to build in it again
+                document.headers["status"] = "refined"
             change.put(document)
+            _name_in_context(task, document)
+        change.put(task)
         return change, f"{identifier}: plan {title}", {"id": identifier, "path": task.path}
 
     return workspace.commit_state(root, build)
+
+
+def _name_in_context(task, document):
+    if document.path not in {entry.path for entry in references.context(task)}:
+        task.set_section("Context", f"- {references.link_to(document)}\n{task.section('Context') or ''}")
+        task.sections = _in_order(task.sections)
+
+
+def absorb(project, change, identifier):
+    """Mark the discovery documents whose last task ends with this change. Returns their paths.
+
+    A draft is left alone: it may still be cut into more tasks.
+    """
+    after = project.with_change(change)
+    paths = []
+    for document in after.of_kind("discovery"):
+        states = {task.folder for task in map(after.find, document.get("tasks")) if task}
+        if (identifier in document.get("tasks") and document.get("status") == "refined"
+                and "completed" in states and not states & set(documents.UNFINISHED)):
+            document.headers["status"] = "absorbed"
+            change.put(document)
+            paths.append(document.path)
+    return paths
 
 
 def _discovery_document(project, source):
@@ -55,7 +82,7 @@ def _discovery_document(project, source):
     return found
 
 
-def make_sections(body, goal, context, steps, acceptance):
+def make_sections(body, goal, context, details, steps, acceptance):
     """Sections from Markdown text, completed by the single values."""
     preamble, sections = documents.split_sections(body or "")
     if preamble:
@@ -65,12 +92,18 @@ def make_sections(body, goal, context, steps, acceptance):
         draft.set_section("Goal", goal)
     if context:
         draft.set_section("Context", "\n".join(f"- {item}" for item in context))
+    if details:
+        draft.set_section("Details", "\n".join(f"- {item}" for item in details))
     if steps:
         draft.set_section("Steps", "\n".join(f"- [ ] {item}" for item in steps))
     if acceptance:
         draft.set_section("Acceptance", "\n".join(f"- [ ] {item}" for item in acceptance))
+    return _in_order(draft.sections)
+
+
+def _in_order(sections):
     order = documents.SECTIONS["task"]
-    return sorted(draft.sections, key=lambda pair: order.index(pair[0]) if pair[0] in order else len(order))
+    return sorted(sections, key=lambda pair: order.index(pair[0]) if pair[0] in order else len(order))
 
 
 def owned(root, identifier=None):
@@ -340,6 +373,7 @@ def cancel(root, identifier, reason, force=False):
         task.remove_section("Progress")
         change = Change()
         change.put(task, old)
+        absorb(project, change, identifier)
         return change, f"{identifier}: canceled", {"id": identifier, "path": task.path, "branch": task.get("branch")}
 
     return _leave_task(root, identifier, build)
@@ -368,7 +402,7 @@ def _refuse_foreign(root, project, task, force):
                            "agree with that session first, then add --force")
 
 
-def split(root, identifier, title, goal, steps, acceptance, new_acceptance):
+def split(root, identifier, title, goal, steps, acceptance, new_acceptance, details=()):
     """Move steps of a task into a new planned task that waits for it."""
     main = Project.load(gitrepo.main_checkout(root))
     in_plan = main.task(identifier, "planned", "in-progress", "blocked").folder == "planned"
@@ -377,6 +411,11 @@ def split(root, identifier, title, goal, steps, acceptance, new_acceptance):
     kept_acceptance, moved_acceptance = _take(original, "Acceptance", acceptance)
     if not kept_steps or not kept_acceptance:
         raise HarnessError(f"{identifier} would keep no steps or no acceptance", "move fewer entries")
+    kept_details, moved_details = _take(original, "Details", details)
+    if kept_details:
+        original.set_section("Details", "\n".join(kept_details))
+    else:
+        original.remove_section("Details")
     original.set_section("Steps", "\n".join(kept_steps))
     original.set_section("Acceptance", "\n".join(kept_acceptance))
     change_here = Change()
@@ -393,6 +432,8 @@ def split(root, identifier, title, goal, steps, acceptance, new_acceptance):
         })
         part.set_section("Goal", goal)
         part.set_section("Context", original.section("Context"))
+        if moved_details:
+            part.set_section("Details", "\n".join(moved_details))
         part.set_section("Steps", "\n".join(moved_steps))
         part.set_section("Acceptance", "\n".join(
             [*moved_acceptance, *(f"- [ ] {statement}" for statement in new_acceptance)]))
@@ -406,17 +447,25 @@ def split(root, identifier, title, goal, steps, acceptance, new_acceptance):
     if not in_plan:
         workspace.apply(root, change_here)
         workspace.commit_paths(root, [original.path], f"{identifier}: move steps to {result['id']}")
+    if kept_details and not moved_details:
+        notes = [*notes, f"note: Details stayed in {identifier}. Write into {result['id']} what its steps need"]
     return result, notes
 
 
-def _take(task, section, numbers):
-    """(entries that stay, entries that move), each with its continuation lines."""
+def _checkbox_entries(text):
     entries = []
-    for line in task.section(section).split("\n"):
+    for line in text.split("\n"):
         if documents.CHECKBOX.match(line) or not entries:
             entries.append(line)
         else:
             entries[-1] += "\n" + line
+    return entries
+
+
+def _take(task, section, numbers):
+    """(entries that stay, entries that move), each with what belongs to it."""
+    split_up = documents.blocks if section == "Details" else _checkbox_entries
+    entries = split_up(task.section(section))
     wrong = [number for number in numbers if not 1 <= number <= len(entries)]
     if wrong:
         raise HarnessError(f'"{section}" has {len(entries)} entries, there is no number {wrong[0]}')

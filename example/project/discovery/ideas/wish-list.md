@@ -5,8 +5,6 @@ status: draft
 domain: account
 ---
 
-
-
 Used books come and go. Somebody who does not find a title today has no reason to return tomorrow.
 
 - One field below an empty search result: "Tell me when it comes in".

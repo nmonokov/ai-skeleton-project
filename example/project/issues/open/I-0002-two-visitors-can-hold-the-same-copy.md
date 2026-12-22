@@ -4,17 +4,17 @@ title: Two visitors can hold the same copy
 domain: cart
 severity: severe
 found_in: T-0002
-created: 2026-12-22T04:02:31+02:00
+created: 2026-12-22T10:45:16+02:00
 ---
 
 ## Problem
 
-Two visitors put the same book into their carts. Both can pay, and one of them gets nothing.
+Two visitors put the same book into their carts. Both could pay, and one of them would get nothing.
 
 ## Evidence
 
-`Cart` in `shop/cart.py` knows only its own visitor.
+`Cart.add` in `shop/cart.py` asks only whether the copy is sold, not whether another cart has it.
 
 ## Why not fixed now
 
-A cart has no place to see other carts; that needs a store shared by all of them, which is a task of its own.
+How long a cart may keep a copy depends on the payment, which a discovery has to settle first.

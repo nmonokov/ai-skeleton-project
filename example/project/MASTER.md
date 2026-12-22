@@ -26,9 +26,9 @@
 | ID | Title | Domain | Finished |
 |---|---|---|---|
 | T-0004 | Find names with accents | catalog | 2026-12-22 |
-| T-0003 | Store passwords as salted hashes | account | 2026-12-22 |
-| T-0002 | Put a book into the cart | cart | 2026-12-22 |
-| T-0001 | Search books by title and author | catalog | 2026-12-22 |
+| T-0003 | Create an account and sign in | account | 2026-12-22 |
+| T-0002 | Put books into a cart | cart | 2026-12-22 |
+| T-0001 | Search the shelf in the browser | catalog | 2026-12-22 |
 
 Completed: 4. Canceled: 1.
 

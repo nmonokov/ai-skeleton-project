@@ -1,27 +1,39 @@
 import unittest
 
-from shop.catalog import Book, search
-
-BOOKS = [
-    Book(1, "The Glass Lighthouse", "Ines Moreau", 900),
-    Book(2, "Bread for Beginners", "Tom Hale", 450),
-    Book(3, "The Second Lighthouse", "Tom Hale", 300, sold=True),
-]
+from shop import store
+from shop.catalog import PAGE_SIZE, search
 
 
 class Search(unittest.TestCase):
-    def test_part_of_a_title(self):
-        self.assertEqual([book.id for book in search(BOOKS, "glass")], [1])
+    def setUp(self):
+        self.db = store.connect(":memory:")
+        self.addCleanup(self.db.close)
+        store.fill_with_samples(self.db)
 
-    def test_part_of_an_author(self):
-        self.assertEqual([book.id for book in search(BOOKS, "hale")], [2])
+    def titles(self, *query):
+        return [book.title for book in search(self.db, *query).books]
 
-    def test_accents_do_not_matter(self):
-        books = [Book(4, "Winter Letters", "Zoë Lindqvist", 700)]
-        self.assertEqual([len(search(books, query)) for query in ("zoe", "ZOË")], [1, 1])
+    def test_every_word_has_to_match(self):
+        self.assertEqual(self.titles("lighthouse"), ["The Second Lighthouse", "The Glass Lighthouse"])
+        self.assertEqual(self.titles("hale light"), ["The Second Lighthouse"])
+        self.assertEqual(self.titles("hale moreau"), [])
+
+    def test_accents_and_case_do_not_matter(self):
+        self.assertEqual([self.titles(query) for query in ("zoe", "ZOË")], [["Winter Letters"]] * 2)
 
     def test_sold_books_are_left_out(self):
-        self.assertEqual([book.id for book in search(BOOKS, "lighthouse")], [1])
+        self.db.execute("UPDATE books SET sold = 1 WHERE author = 'Tom Hale'")
+        self.assertEqual(self.titles("hale"), [])
+
+    def test_newest_first_without_a_query(self):
+        self.assertEqual(self.titles(" ")[0], store.SAMPLE[-1][0])
+
+    def test_pages(self):
+        for number in range(PAGE_SIZE + 1):
+            store.add_book(self.db, f"Series {number}", "Many", 100)
+        first, last, beyond = (search(self.db, "series", page) for page in (1, 2, 9))
+        self.assertEqual((len(first.books), len(last.books), last.pages, last.found), (PAGE_SIZE, 1, 2, PAGE_SIZE + 1))
+        self.assertEqual(beyond, last)
 
 
 if __name__ == "__main__":

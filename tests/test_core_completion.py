@@ -78,6 +78,53 @@ class Completion(ProjectTest):
         self.assertIn("nothing to record: nothing new", self.document(self.root, identifier))
         self.assert_valid(self.root)
 
+    def test_the_last_task_absorbs_the_discovery_document(self):
+        document = self.ok_json(self.root, "discovery", "new", "--category", "Ideas", "--title", "Codes", "--summary", "s")["path"]
+        self.commit(self.root, document, (self.root / document).read_text(encoding="utf-8").replace("draft", "refined"))
+        names = [self.new_task(title, "account", "--from", document) for title in ("Send", "Check", "Lock")]
+        for number, identifier in enumerate(names[:2]):
+            tree = self.worktree(f"w{number}")
+            self.ok(tree, "task", "claim", identifier)
+            self.ticked(tree)
+            output = self.ok(tree, "task", "complete", "--result", "r", "--no-knowledge", "n")
+            self.assertNotIn("absorbed", output)
+        self.assertIn("status: refined", (self.root / document).read_text(encoding="utf-8"))
+        self.ok(self.root, "task", "cancel", names[2], "--reason", "not needed")
+        self.assertIn("status: absorbed", (self.root / document).read_text(encoding="utf-8"))
+        fourth = self.new_task("Print", "account", "--from", document)
+        self.assertIn("status: refined", (self.root / document).read_text(encoding="utf-8"))
+        tree = self.worktree("w3")
+        self.ok(tree, "task", "claim", fourth)
+        self.ticked(tree)
+        self.assertIn(f"note: {document} is absorbed, {fourth} was its last task",
+                      self.ok(tree, "task", "complete", "--result", "r", "--no-knowledge", "n"))
+        self.assertIn("status: absorbed", (self.root / document).read_text(encoding="utf-8"))
+        self.assert_valid(self.root)
+
+    def test_a_draft_and_an_idea_nobody_built_stay(self):
+        paths = [self.ok_json(self.root, "discovery", "new", "--category", "Ideas", "--title", title, "--summary", title)["path"]
+                 for title in ("Codes", "Letters")]
+        self.commit(self.root, paths[1], (self.root / paths[1]).read_text(encoding="utf-8").replace("draft", "refined"))
+        first, second = (self.new_task(f"Build {path[-10:-3]}", "account", "--from", path) for path in paths)
+        tree = self.worktree("w")
+        self.ok(tree, "task", "claim", first)
+        self.ticked(tree)
+        self.ok(tree, "task", "complete", "--result", "r", "--no-knowledge", "n")
+        self.ok(self.root, "task", "cancel", second, "--reason", "too dear")
+        self.assertIn("status: draft", (self.root / paths[0]).read_text(encoding="utf-8"))
+        self.assertIn("status: refined", (self.root / paths[1]).read_text(encoding="utf-8"))
+
+    def test_a_file_that_a_later_task_reads_has_to_be_there(self):
+        _, tree = self.claimed("--touches", "src/codes.py")
+        self.new_task("Ask", "account", "--context", "`src/codes.py`", "--depends-on", "T-0001")
+        self.ok(tree, "sync")
+        self.ticked(tree)
+        complete = ("task", "complete", "--result", "r", "--no-knowledge", "n")
+        self.assertIn("Context names src/codes.py, which does not exist", self.refused(tree, *complete))
+        self.commit(tree, "src/codes.py", "codes = 1\n")
+        self.ok(tree, *complete)
+        self.assertIn("0 errors, 0 warnings", self.ok(self.root, "check"))
+
     def test_uncommitted_files_are_refused(self):
         _, tree = self.claimed()
         self.write(tree, "src/new.py", "")

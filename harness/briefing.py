@@ -3,13 +3,13 @@
 import documents
 import github
 import gitrepo
+import references
 import registry
 import remote
 import sessions
 import tasks
 from config import task_category
 from project import Project
-from validate import LINK
 
 
 def next_step(root, entry=None):
@@ -121,15 +121,18 @@ def reading_list(root, identifier):
     project = Project.load(root)
     task = project.task(identifier)
     pages = {page.slug: page for page in project.of_kind("knowledge")}
-    first = [_item(task, "the task")]
-    linked = [slug for slug in _links(task) if slug in pages]
+    first = [_item(task, "the task"), *(_reading(project, entry) for entry in references.context(task))]
+    linked = [slug for slug in references.targets(task.body()) if slug in pages]
     own = [slug for slug, page in pages.items() if page.folder == task.get("domain")]
-    neighbours = {slug.split("/")[0] for start in [*linked, *own] for slug in [start, *_links(pages[start])]}
+    neighbours = {slug.split("/")[0] for start in [*linked, *own]
+                  for slug in [start, *references.targets(pages[start].body())]}
     others = [slug for slug, page in pages.items() if page.folder in neighbours]
     reasons = {**{slug: "a domain it links to" for slug in others},
                **{slug: f"domain {task.get('domain')}" for slug in own},
-               **{slug: "linked from Context" for slug in linked}}
-    first += [_item(pages[slug], reasons[slug]) for slug in dict.fromkeys([*linked, *own, *others])]
+               **{slug: "linked from the task" for slug in linked}}
+    named = {item["path"] for item in first}
+    first += [_item(pages[slug], reasons[slug]) for slug in dict.fromkeys([*linked, *own, *others])
+              if pages[slug].path not in named]
     first += [_item(issue, "fixed by this task") for issue in map(project.find, task.get("fixes")) if issue]
     listed = {item["path"] for item in first}
     history = project.of_kind("task", "completed") + project.of_kind("issue", "closed")
@@ -140,8 +143,12 @@ def reading_list(root, identifier):
     return {"task": identifier, "first": first, "open": known, "second": second}
 
 
-def _links(document):
-    return [target.split("|")[0].split("#")[0].strip() for target in LINK.findall(documents.prose(document.body()))]
+def _reading(project, entry):
+    """An entry of Context: a document, a file or files, or a text that names neither."""
+    document = project.documents.get(entry.path)
+    missing = entry.path and not document and not references.exists(project, entry.path)
+    return {"path": entry.path, "title": document.get("title") if document else "",
+            "why": "named in Context, does not exist yet" if missing else "named in Context", "note": entry.note}
 
 
 def _item(document, reason):

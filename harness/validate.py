@@ -8,13 +8,13 @@ import documents
 import gitrepo
 import integrity
 import patterns
+import references
 import render
 import similarity
 import skillcheck
 from documents import checkboxes, count_lines, list_items
 from project import Change, Project
 
-LINK = re.compile(r"\[\[([^\[\]\n]+)\]\]")
 TWICE = " exists twice"
 FILE_ID = re.compile(r"([TI]-\d{4,})(-.*)?\.md")
 
@@ -50,6 +50,7 @@ def problems(project):
     found += _dependencies(project)
     found += _owners(project)
     found += _links(project)
+    found += _reading(project)
     found += _copies(project)
     found += _markers(project)
     found += _skills(project)
@@ -176,8 +177,12 @@ def _sections(document):
         if not document.section(name):
             state = "is empty" if name in names else "is missing"
             yield Problem(document.path, f'section "{name}" {state}', f"fill in `## {name}`")
-    for name in set(allowed) - set(_required_sections(document)):
-        if name in names:
+    optional = documents.OPTIONAL_SECTIONS.get(document.kind, ())
+    for name in optional:
+        if name in names and not document.section(name):
+            yield Problem(document.path, f'section "{name}" is empty', "fill it in or remove it")
+    for name in allowed:
+        if name in names and name not in (*_required_sections(document), *optional):
             yield Problem(document.path, f'a document in {document.folder}/ has no section "{name}"', "remove it")
 
 
@@ -197,6 +202,7 @@ def _task(project, task):
     counts = (
         ("Goal", count_lines(task.section("Goal")), limits["goal_lines"], "lines"),
         ("Context", len(list_items(task.section("Context"))), limits["context_links"], "links"),
+        ("Details", count_lines(task.section("Details")), limits["details_lines"], "lines"),
         ("Steps", len(checkboxes(task.section("Steps"))), limits["steps"], "steps"),
         ("Acceptance", len(checkboxes(task.section("Acceptance"))), limits["acceptance"], "statements"),
         ("Progress", count_lines(task.section("Progress")), limits["progress_lines"], "lines"),
@@ -204,7 +210,9 @@ def _task(project, task):
     )
     for name, count, limit, unit in counts:
         if count > limit:
-            fix = f"python harness task split {task.get('id')}" if name == "Steps" else "shorten it"
+            fix = {"Steps": f"python harness task split {task.get('id')}",
+                   "Details": "move what several tasks need to the discovery document, or split the task"}.get(
+                       name, "shorten it")
             yield Problem(task.path, f'"{name}" has {count} {unit}, the limit is {limit}', fix)
     for name in ("Steps", "Acceptance"):
         text = task.section(name)
@@ -304,25 +312,67 @@ def _owners(project):
 
 
 def _links(project):
-    slugs = {page.slug for page in project.of_kind("knowledge")}
     for document in project.live():
-        for target in dict.fromkeys(LINK.findall(documents.prose(document.body()))):
-            if target.split("|")[0].split("#")[0].strip() not in slugs:
-                yield Problem(document.path, f"[[{target}]] leads to no knowledge page",
-                              f"link an existing page from {documents.CONTENTS}")
+        for target in references.targets(document.body()):
+            path = references.path_of(target)
+            if path not in project.documents:
+                yield Problem(document.path, f"[[{target}]] leads to no document, {path} does not exist",
+                              f"link an existing page from {documents.CONTENTS}, or a discovery document as "
+                              "[[discovery/<category>/<name>]]")
+
+
+def _reading(project):
+    """The files that Context names exist, or a task that this one waits for creates them."""
+    for task in project.of_kind("task", *documents.UNFINISHED):
+        started = task.folder != "planned"
+        linked = {references.path_of(target) for target in references.targets(task.section("Context") or "")}
+        for path in dict.fromkeys(reading.path for reading in references.context(task)):
+            if not path or path in linked or references.exists(project, path):
+                continue
+            if started and patterns.matches_any(path, task.get("touches")):
+                continue  # the task has moved or deleted it itself
+            creators = [other.get("id") for other in references.creators(project, task, path)]
+            if not creators:
+                yield Problem(task.path, f"Context names {path}, which does not exist",
+                              "correct the path. If another task creates the file, cover it by `touches` of that task; "
+                              "what is no path stands without backticks at the start of its entry")
+                continue
+            if not _waits_for(project, task) & set(creators):  # else it will be there in time
+                yield Problem(task.path, f"Context names {path}, which does not exist yet; {' or '.join(creators)} "
+                              "covers it by `touches`", f"add {creators[0]} to depends_on, or this task may start without "
+                              "the file", "warning")
+
+
+def _waits_for(project, task):
+    """The IDs of all tasks that have to be completed before this one, also through others."""
+    found, queue = set(), list(task.get("depends_on"))
+    while queue:
+        needed = project.find(queue.pop())
+        if needed and needed.get("id") not in found:
+            found.add(needed.get("id"))
+            queue += needed.get("depends_on")
+    return found
 
 
 def _copies(project):
-    """Allowed files such as skills may repeat each other; repeating a document of the harness is an error."""
+    """Allowed files such as skills may repeat each other; repeating a document of the harness is an error.
+
+    A discovery document that was cut into tasks stays whole until the last one is completed, so the pages of the first
+    ones may say the same.
+    """
     live = {document.path for document in project.live()}
     texts = {path: _own_words(text) for path, text in project.texts.items()
              if path in live or not (documents.kind_of(path) or path in documents.GENERATED
                                      or path.startswith("harness/"))}
     for path, line, other, other_line in similarity.copied(texts, project.config["limits"]["copied_words"]):
+        pair = [project.documents.get(name) for name in (path, other)]
+        if {document.kind for document in pair if document} == {"knowledge", "discovery"} and any(
+                document.kind == "discovery" and document.get("tasks") for document in pair):
+            continue
         if path in live or other in live:
             yield Problem(path if path in live else other,
                           f"the paragraph at {path}:{line} repeats {other}:{other_line}",
-                          "keep it in the page that owns the topic and link to it with [[domain/page]]")
+                          "keep it in the document that owns the topic and link to that one")
 
 
 def _own_words(text):

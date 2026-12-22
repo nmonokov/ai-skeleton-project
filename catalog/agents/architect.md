@@ -24,39 +24,64 @@ at. Never judge code you have not opened: cite `file:line`. Say "missing" about 
 
 1. List what the document leaves undecided. An open question that changes the work goes to the owner first; a task never
    hides one.
-2. Cut along results a person can check, not along layers. Each task leaves the project working.
-3. Each task has the size that `.claude/rules/harness.md` describes, one domain registered in `harness.json`, and leaves
-   nothing to discuss. Bigger means two tasks; a part that still needs a long talk goes back to discovery.
-4. Acceptance is what a command or a person can check: "a wrong code shows an error and keeps the form filled", never
-   "works well".
-5. Context holds only what the implementer must read, at most 10 links. Name the page or file; do not retell it.
-6. Order by `depends_on`. It holds task IDs; for a task not filed yet, name it by title beside the block. Two tasks that can
+2. How a library, a service or a device behaves is unknown until someone has seen it here: in the installed source, in
+   its documentation or in a trial. Unverified knowledge is an open question for the first task that needs it, or a small
+   task of kind `exploration` when the plan depends on the answer. It never stands in `Details` as a fact.
+3. Cut along results a person can try, not along layers. Each task leaves the project working. The rule
+   `.claude/rules/harness.md` says how big a task is and how to see that it is too big or too small.
+4. The main domain is registered in `harness.json`. A slice may need files of other domains; `touches` names them all.
+5. Context holds only what the implementer must read, at most 10 entries. Start each with the page, document or file, then
+   say which part: "rules 2 and 5". Do not retell it.
+6. `Details` holds what this task alone needs so that a fresh session guesses nothing: numbers with units, rules, states,
+   what happens at the edges. What several tasks need stays in the discovery document. That includes what neighbouring
+   tasks must agree on: signatures, units and signs, start values, who calls whom and in which order.
+7. Acceptance is what a command or a person can check: "a wrong code shows an error and keeps the form filled", never
+   "works well". One check per statement. What only a person can judge starts with `By hand:` and names a place in the
+   product that will exist by then.
+8. Order by `depends_on`. It holds task IDs; for a task not filed yet, name it by title beside the block. Two tasks that can
    run at the same time do not touch the same files.
 
 Return each task in this form, with goals of at most 5 lines:
 
 ```markdown
 ---
-title: Second sign-in step by code
+title: Sign in with a second step by code
 domain: account
 kind: feature
 milestone: first release
 depends_on: []
-touches: ["src/account/**", "tests/account/**"]
+touches: ["src/account/**", "src/mail/code-mail.ts", "tests/account/**"]
 ---
 
 ## Goal
-A person with the second step switched on signs in only with a valid code.
+A person with the second step switched on signs in only with a code from their mail.
 
 ## Context
+- [[discovery/discovery/second-sign-in-step]]: "Codes", rules 1 to 4
 - [[account/password-rules]]
-- `src/account/sign-in.ts`
+- `src/account/sign-in.ts`: `signIn` gets the new step
+
+## Details
+| State | Leaves it by |
+|---|---|
+| password accepted | a code is sent; the person sees the field for it |
+| code asked | right code: signed in. Fifth wrong code: back to the password |
+
+- "Send again" is off for 30 s after each mail and makes the earlier code invalid.
+- Spaces in a typed code are ignored. A reload of the page keeps the state.
+- If the mail server refuses, the person stays at the password and reads: "We could not send the code."
 
 ## Steps
-- [ ] Ask for the code after a correct password
+- [ ] Make, store and compare a code
+- [ ] Send it, with a limit on sending again
+- [ ] Put the step between password and session, with its page
 
 ## Acceptance
+- [ ] A right password alone opens no session
 - [ ] A wrong code shows an error and keeps the person on the page
+- [ ] The fifth wrong code leads back to the password
+- [ ] A code from an earlier mail is refused
+- [ ] By hand: the mail arrives in a real mailbox and its code can be copied on a phone
 ```
 
 ## Report

@@ -40,6 +40,7 @@ def complete(root, identifier=None, result=None, no_knowledge=None, confirmed=()
     commit, final, notes = _merge_when_ready(root, main_root, identifier, result, no_knowledge, confirmed, report)
     _tell_sessions(root, main_root, identifier, task.get("title"), config)
     _confirmations_path(root, identifier).unlink(missing_ok=True)
+    notes = [*notes, *(f"note: {path} is absorbed, {identifier} was its last task" for path in final["absorbed"])]
     return {"id": identifier, "path": final["path"], "commit": commit}, notes
 
 
@@ -102,7 +103,7 @@ def _own_gates(root, task, result):
 
 
 def _pass_document_gates(root, identifier, result, no_knowledge, confirmed):
-    """Returns {"change", "path"}: the final documents, already validated."""
+    """Returns {"change", "path", "absorbed"}: the final documents, already validated."""
     project = Project.load(root)
     main_branch = project.config["main_branch"]
     changed = set(gitrepo.names(root, "diff", "--name-only", "-z", "--no-renames", main_branch, "HEAD"))
@@ -111,11 +112,11 @@ def _pass_document_gates(root, identifier, result, no_knowledge, confirmed):
     failures += _reference_gate(project, project.find(identifier), changed, confirmed)
     _refuse(identifier, failures)
 
-    change, path = _final_documents(root, project, identifier, result, pages, no_knowledge)
+    change, path, absorbed = _final_documents(root, project, identifier, result, pages, no_knowledge)
     change, after = workspace.with_generated(project, change)
     _refuse(identifier, [str(problem) for problem in validate.errors(after)])
     workspace.refuse_new_errors(project, after)
-    return {"change": change, "path": path}
+    return {"change": change, "path": path, "absorbed": absorbed}
 
 
 def _knowledge_gate(root, project, identifier, changed, pages, no_knowledge):
@@ -227,7 +228,7 @@ def _final_documents(root, project, identifier, result, pages, no_knowledge):
             closed.headers["closed"] = moment
             closed.set_section("Resolution", f"Fixed by {identifier}.")
             change.put(closed, issue.path)
-    return change, task.path
+    return change, task.path, tasks.absorb(project, change, identifier)
 
 
 def _merge(root, main_root, main_branch, identifier, final):

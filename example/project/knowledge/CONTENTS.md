@@ -6,7 +6,7 @@
 
 The books on sale and the search
 
-- `catalog/search`: How a visitor finds a book, and what counts as a match. Owns: search, book record.
+- `catalog/search`: How a visitor finds a book, and what counts as a match. Owns: search, shelf, book record.
 
 ## cart
 
@@ -18,4 +18,4 @@ Cart, checkout and payment
 
 Sign-in and profile
 
-- `account/passwords`: How a password is stored and compared. Owns: password, salt.
+- `account/sign-in`: How an account is created and opened, and how its password is kept. Owns: sign-in, password, salt.

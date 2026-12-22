@@ -42,10 +42,35 @@ Never fill the gap with a guess.
 
 ## The size of a task
 
-The ideal task is solved with one prompt. A few more clarify, then the task is completed and the session closed. Cut
-every task so that this works: one domain, at most 7 steps and 7 acceptance statements. A second session for one task
-(`Task 0018-2`) is the exception for a task that turned out bigger. A task that needs a long conversation is not ready:
-that thinking belongs to a discovery session.
+A task is what one session carries from claim to completion: a slice of the product that a person can try or see working
+at the end. Usually that is a few hundred lines of code with their tests, sometimes more. It is no tiny step and no whole
+feature; a feature becomes several tasks.
+
+"One prompt" is about readiness: "take the next task" is enough, and the owner has nothing more to explain. The numbers,
+rules, states and edge cases stand in the task's `Details` or in the discovery document it names. A task that needs a
+long conversation is not ready: that thinking belongs to a discovery session.
+
+| Too big | Too small |
+|---|---|
+| more than one result to try | nothing to see or try at the end |
+| an acceptance statement hides two or three checks | it makes sense only together with the next task |
+| a question is still open | |
+
+- At most 7 steps, 7 acceptance statements and 40 lines of `Details`.
+- One main domain, the one a person would name for the result. The paths in `touches` may lie in others.
+- An acceptance statement that only a person can judge, such as feel, look or a real device, starts with `By hand:`.
+- A second session for one task (`Task 0018-2`) is the exception, for one that turned out bigger.
+
+## The life of a discovery document
+
+Several tasks are cut from one document, and each reads its part of it, by section or rule number.
+
+- As long as an unfinished task links to it, nothing is cut out and nothing is renumbered.
+- A completed task writes into a knowledge page what was built, with the numbers as they are in the code. From then on the
+  page is the truth about that part.
+- If the task built something else than the document says, it corrects that place in the document, too: later tasks read
+  it.
+- When the last task of a `refined` document is completed or canceled, the harness marks it `absorbed`. It is history then.
 
 ## Sessions
 
