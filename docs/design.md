@@ -1,6 +1,7 @@
 # AI Skeleton Project: design
 
-This page says how the project works and why it is built this way. How to use it: [README](../README.md).
+This page says how the project works and why it is built this way. How to use it: [README](../README.md). "The owner" is
+the person whose project it is, the one who talks with Claude.
 
 The skeleton is a GitHub repository that projects take their way of working from. It holds a catalog of reusable parts
 (skills, agents, rules), a script that brings them into a new or existing project, and Project Harness: a script that
@@ -12,18 +13,21 @@ work is split into short sessions and everything important is in files: a sessio
 compaction never happens. The categories, the size of a task, the one place for each fact and the hand-off all serve
 this.
 
-## 1. The problems it answers
+## 1. The problems it solves
 
-Projects that ran for weeks with Claude Code, without this harness, showed the same patterns:
+Claude Code alone is enough for a small job. In a project that goes on for weeks and takes many sessions, these things
+start to hurt:
 
-| Observation | Consequence here |
+| With Claude Code alone | With the harness |
 |---|---|
-| Agents that talk through files leave many step files for each task | One file per task, its result included. Agents report in their reply, never in a file |
-| Limits written as prose do not hold; finished plans were longer than the rule allowed | A script checks every limit |
-| Issues multiply faster than they are fixed when every problem is filed at once | A problem is solved inside the task; an issue is the exception and needs a reason |
-| The same topic is described in several places, in different words, despite a written rule | One topic has one page, and the script refuses the second (section 6) |
-| Copied skills drift apart until each project has its own version | The catalog is the source; each copy records which version it came from |
-| Small check scripts held what prose did not | The harness generalises them |
+| A new session knows nothing of the last one. What was decided stays in an old chat, so you explain it again or Claude guesses | Decisions and facts are in knowledge pages. A session gets a short brief at the start and a list of what to read for its task |
+| A long conversation is compressed when the context is full, and details get lost without a word | Sessions are short. Before the context is full, a session writes its state down and a new one goes on |
+| You ask Claude to write things down, and it starts another file each time. Two files say different things about one subject | One topic has one page. The script refuses a second one and names the first (section 6) |
+| Nobody can say what is done, what is half done and what is planned without searching the chats | Every task is a file in the folder of its status. `MASTER.md` and the dashboard show all of them |
+| "Done" is what Claude says. The tests may not have run, and the notes still describe the old state | A task is completed by the script, after its steps, the project's tests and the knowledge pages are checked |
+| Rules in CLAUDE.md are a request. In a long session some of them are forgotten | What can be checked is checked by a script, and a hook stops the action before it happens |
+| A bug noticed on the way is forgotten, or Claude leaves the work to chase it | It is solved inside the task. If that is impossible, it becomes an issue with a reason, and waits in one place |
+| Two sessions in one folder overwrite each other's changes | Each task has its own copy of the project, and sessions that touch the same files are told |
 
 ## 2. Three parts
 
@@ -67,8 +71,7 @@ for its procedure. They form the group `harness`, which every project gets. An e
 have to change for the harness to work: CLAUDE.md holds what is special to the project and the tables of its agents and
 skills.
 
-The harness is made for Claude Code alone, in the desktop app and in the terminal. There is no `AGENTS.md`: Claude Code
-reads it only when there is no CLAUDE.md.
+The harness is made for Claude Code, in the desktop app and in the terminal.
 
 ## 3. Two phases
 
@@ -249,8 +252,8 @@ from there (section 9).
 
 Claude Code runs the first three around its own actions. Git runs the next two, so they also catch what is done outside
 Claude: a commit from an editor, a script, a person at the keyboard. They are not part of a clone, so `install-git-hook`
-runs once in each, and the start of a session says when they are missing. A project gets no GitHub workflow, for it
-would only repeat this check; the skill `github` adds one when the owner asks.
+runs once in each, and the start of a session says when they are missing. If you want the same check on GitHub as well,
+the skill `github` adds a workflow for it.
 
 Claude Code hooks can block a tool call, also inside subagents, and they receive the working folder. In desktop
 worktree sessions the hook settings are read from the main checkout, so hooks take the worktree path from `cwd`.
@@ -285,9 +288,8 @@ Game (main session)
 ```
 
 - Discovery, Ideas and Tasks exist from the start, and `category add` adds more. **Every category works like Discovery;
-  only Tasks is different.** The name and the place in the tree change nothing, and there is no setting per category.
-  What such a session makes, models as well as documents, comes out of free talk, and a task with acceptance statements
-  would only slow it down.
+  only Tasks is different.** Give a category any name and put it anywhere. Ideas, texts, pictures or models come out of
+  free talk, where steps and acceptance statements would only be in the way.
 - A path that a running task covers by `touches` or has changed belongs to that task: a commit of it on `main` is
   refused in every other session, and both are told. The harness knows the category of a session from its registry. In a
   session it cannot place, in the main session and in a category session, no code goes to `main` while a task runs.
@@ -349,8 +351,8 @@ and Problems. Sessions are split into tabs by category.
 | Git: branches, worktrees, recent commits, uncommitted files | `git` |
 | Problems | `check` |
 
-The transcripts of a real session gave type, tokens and duration of each agent run. This was read from the files as they
-are now, not from a documented format, so one module reads them and the dashboard shows "no data" if the format changes.
+Claude Code does not document the format of its transcripts, so it may change. One module reads them, and the dashboard
+shows "no data" where it cannot.
 
 ## 12. Leaving discovery
 
@@ -376,7 +378,7 @@ places are marked `ADAPT:` in the text, and `check` fails while a marker is left
 
 - Only the harness is certain to be there. A part that names another one says what to do without it, and `requires` in
   the catalog is kept for parts that do not work alone. A test checks this.
-- The repository is public: a part holds no names, paths, hosts or quotes of the project it was first written for.
+- A part holds nothing private: no names, paths, hosts or quotes of a real project.
 - The repository is MIT. `stop-slop`, `minimal-code`, `react-best-practices` and the oh-my-claudecode rules come from
   other MIT projects and keep their license files.
 

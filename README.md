@@ -234,7 +234,7 @@ From a copy of this repository:
   what matters to you, or have the `reviewer` agent compare it with the code.
 - Everything works in the desktop app and in the terminal; only the start of a session differs. In the app Claude opens
   it in the sidebar. In the terminal it starts in the background, or Claude prints a line and you start it yourself. The
-  background start was tried once with a stand-in for `claude`, not with real sessions yet.
+  background start is new and not yet proven in daily work.
 - If a skill, agent or rule improves here later, your project keeps its own copy. Bring the new one over yourself.
 - Written for Windows, Linux and macOS, run on Windows so far.
 

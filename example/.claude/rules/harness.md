@@ -18,7 +18,8 @@ used, and compaction never happens.
 | Where does a fact belong | `python harness where "<fact>"` |
 
 A chat is not a source. If a chat and a file disagree, the file wins. If the knowledge pages and the second tier
-(completed tasks and closed issues of the domain) lack an answer, say so to the owner. Never fill the gap with a guess.
+(completed tasks and closed issues of the domain) lack an answer, say so to the owner, the person whose project this is.
+Never fill the gap with a guess.
 
 ## What the harness owns
 
