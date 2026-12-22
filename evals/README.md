@@ -41,8 +41,9 @@ Built so far: the comparison for skills, rules and agents, and tasks for four Re
 clearly helped, so they were removed from the catalog: [results/four-skills.md](results/four-skills.md). Their tasks stay
 for a later part on the same topic. To run, judge or report these four again, check out the commit before their removal;
 `verify` works without them. The rules `react-architecture` and `ts-style` went the same way:
-[results/two-rules.md](results/two-rules.md). Not built: the short runs that only ask whether a skill is opened, the
-ordinary tasks for rules, the setup for the harness parts, and the tasks for the other parts.
+[results/two-rules.md](results/two-rules.md). The four rules of the groups `core` and `code` about writing code were
+compared as a set: [results/four-rules.md](results/four-rules.md). Not built: the short runs that only ask whether a
+skill is opened, the setup for the harness parts, and the tasks for the other parts.
 
 ## One comparison
 

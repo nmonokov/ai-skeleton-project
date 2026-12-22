@@ -351,10 +351,8 @@ def note_instructions(folder):
 
 
 def loaded_instructions(folder, project):
-    notes = folder / "loaded.jsonl"
-    if not notes.exists():
-        return []
-    paths = [json.loads(line).get("file_path", "?") for line in notes.read_text(encoding="utf-8").splitlines()]
+    lines = [line for notes in folder.glob("loaded.jsonl*") for line in notes.read_text(encoding="utf-8").splitlines()]
+    paths = [json.loads(line).get("file_path", "?") for line in lines]
     return sorted({os.path.relpath(path, project).replace("\\", "/") if path != "?" else path for path in paths})
 
 

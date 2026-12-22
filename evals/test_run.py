@@ -1,6 +1,8 @@
 """python -m unittest discover -s evals: the runner with a stand-in for Claude, no tokens."""
 import json
 import os
+import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -87,6 +89,17 @@ class Isolation(unittest.TestCase):
         self.assertEqual(found, set(run.SETS["code-rules"]))
         self.assertEqual(run.without_names("`testing`, performance.md, coding-style", part), "`[...]`, [...].md, [...]")
         self.assertEqual(run.without_names("performance.now() in testing", part), "performance.now() in testing")
+
+    def test_rules_noted_at_the_same_time_are_all_kept(self):
+        with tempfile.TemporaryDirectory() as folder:
+            script = Path(run.__file__).parent / "lib" / "note_stdin.py"
+            command = [sys.executable, str(script), str(Path(folder) / "loaded.jsonl")]
+            hooks = [subprocess.Popen(command, stdin=subprocess.PIPE, text=True) for _ in range(8)]
+            for number, hook in enumerate(hooks):
+                hook.stdin.write(json.dumps({"file_path": str(Path(folder) / f"{number}.md")}))
+            for hook in hooks:
+                hook.communicate()
+            self.assertEqual(len(run.loaded_instructions(Path(folder), folder)), 8)
 
     def test_the_first_request_holds_what_is_read_before_the_work(self):
         usage = {"input_tokens": 3, "cache_creation_input_tokens": 400, "cache_read_input_tokens": 5000}

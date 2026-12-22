@@ -245,7 +245,7 @@ From a copy of this repository:
   it in the sidebar. In the terminal it starts in the background, or Claude prints a line and you start it yourself. The
   background start is new and not yet proven in daily work.
 - How much most of the skills, agents and rules help is not measured yet. A blind test, the same task with and without the
-  part, has covered six so far. None of them clearly helped, and they were removed: [`evals/`](evals/README.md). Take only
+  part, has covered ten so far. None of them clearly helped, and six were removed: [`evals/`](evals/README.md). Take only
   what you see a use for.
 - If a skill, agent or rule improves here later, your project keeps its own copy. Bring the new one over yourself.
 - The tests run on Windows, Linux and macOS after each push. No real project has been built with it for weeks yet.
