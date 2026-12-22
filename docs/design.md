@@ -372,16 +372,18 @@ places are marked `ADAPT:` in the text, and `check` fails while a marker is left
 | Harness, every project | rule `harness`; skills `category-session`, `discovery-session`, `task-session`, `github` |
 | Core, recommended | skills `stop-slop`, `cold-reader`; rules `karpathy-guidelines`, `docs-style`; agents `scout`, `product-manager`, `architect` |
 | Code, recommended for programs | skills `minimal-code`, `mark-for-cleanup`, `manual-check-steps`; rules `performance`, `testing`, `coding-style`; agents `developer`, `reviewer`, `perf-reviewer`, `code-base-master` |
-| UI | agents `ux-designer`, `designer`, `ui-developer`; skills `react-patterns`, `react-best-practices`; rules `react-architecture`, `ts-style` |
-| Other stacks | skills `nodejs-best-practices`, `nodejs-backend-patterns`; rules `lua-style`, `lua-architecture`, `c-style` |
+| UI | agents `ux-designer`, `designer`, `ui-developer`; rules `react-architecture`, `ts-style` |
+| Other languages | rules `lua-style`, `lua-architecture`, `c-style` |
 | Research | `throttled-fetch`, `wiki-doc`, `spreadsheet-report` |
 | Game | agents `game-designer`, `modeler` |
 
 - Only the harness is certain to be there. A part that names another one says what to do without it, and `requires` in
   the catalog is kept for parts that do not work alone. A test checks this.
 - A part holds nothing private: no names, paths, hosts or quotes of a real project.
-- The repository is MIT. `stop-slop`, `minimal-code`, `react-best-practices` and the oh-my-claudecode rules come from
-  other MIT projects and keep their license files.
+- The repository is MIT. `stop-slop`, `minimal-code` and the oh-my-claudecode rules come from other MIT projects and
+  keep their license files.
+- Whether a part helps Claude is measured by blind tests: `evals/README.md` holds the method, `evals/results/` what was
+  found. Four skills for React and Node.js showed no clear help and were removed.
 
 ## 14. GitHub
 

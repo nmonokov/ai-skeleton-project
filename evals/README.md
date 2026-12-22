@@ -37,9 +37,11 @@ home folder has one: name a folder outside it. A stopped `run` or `judge` goes o
 | `lib/` | shared by the checks |
 | `results/` | raw numbers as `.json`, the report as `.md` |
 
-Built so far: the comparison for skills, rules and agents, and tasks for the four React and Node.js skills; their result is
-in [results/four-skills.md](results/four-skills.md). Not built: the short runs that only ask whether a skill is opened,
-the token count of a rule, the setup for the harness parts, and the tasks for the other parts.
+Built so far: the comparison for skills, rules and agents, and tasks for four React and Node.js skills. None of them
+clearly helped, so they were removed from the catalog: [results/four-skills.md](results/four-skills.md). Their tasks stay
+for a later part on the same topic. To run, judge or report these four again, check out the commit before their removal;
+`verify` works without them. Not built: the short runs that only ask whether a skill is opened, the token count of a
+rule, the setup for the harness parts, and the tasks for the other parts.
 
 ## One comparison
 

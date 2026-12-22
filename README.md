@@ -224,7 +224,7 @@ From a copy of this repository:
 
 | Command | Does |
 |---|---|
-| `python <skeleton>/bootstrap.py . --add node,perf-reviewer` | brings more parts into your project |
+| `python <skeleton>/bootstrap.py . --add ui,perf-reviewer` | brings more parts into your project |
 | `python harness upgrade --from <skeleton>` | replaces `harness/` with the version here |
 | `python <skeleton>/bootstrap.py . --no-harness --groups code` | copies parts without the harness |
 

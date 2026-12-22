@@ -53,9 +53,9 @@ The themes:
 | Theme | Groups and parts |
 |---|---|
 | Any program | `core,code` |
-| Web app with React | `core,code,ui`, and `node` for a Node.js server |
+| Web app with React | `core,code,ui` |
 | Interface without React | `core,code`, include `ux-designer,designer,ui-developer` |
-| Server or API | `core,code`, and `node` for Node.js |
+| Server or API | `core,code` |
 | Command-line tool, library, script | `core,code`, exclude `perf-reviewer` if speed does not matter |
 | Game | `core,code,game`, and `lua` or `c` for those languages |
 | Models, textures, icons | include `modeler` |

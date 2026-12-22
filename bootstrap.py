@@ -2,7 +2,7 @@
 
     python bootstrap.py . --name Shop --summary "Online shop" --domains "account=Sign-in;cart=Cart" \
         --groups core,code,ui --checks "npm test"
-    python bootstrap.py . --add node,perf-reviewer
+    python bootstrap.py . --add ui,perf-reviewer
 
 Never overwrites a file. What it cannot merge itself it lists for the person or the Claude session that runs it.
 Standard library only.

@@ -1,7 +1,7 @@
 """Measures whether a part of catalog/ helps Claude. The method and its reasons: README.md beside this file.
 
     python evals/run.py verify                                       checks fail where the flaws are, pass on the solution
-    python evals/run.py run pilot --part react-best-practices --repeats 2 [--opened 1] [--work <folder>]
+    python evals/run.py run pilot --part <id> --repeats 2 [--opened 1] [--work <folder>]
     python evals/run.py check pilot                                  checks the kept runs again, without tokens
     python evals/run.py judge pilot                                  blind comparison of each pair
     python evals/run.py report pilot                                 writes results/pilot.md

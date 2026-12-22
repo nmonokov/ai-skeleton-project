@@ -1,7 +1,8 @@
 # The four React and Node.js skills
 
 2026-12-22, Claude Opus 5.6 at high effort, Claude Code 2.1.210. The cheap way of [the method](../README.md): eight harder
-tasks once without a skill, then six pairs per skill on the tasks in which Claude missed something.
+tasks once without a skill, then six pairs per skill on the tasks in which Claude missed something. After this result the
+owner had all four removed from the catalog.
 
 | Skill | Result by the rules | Checks | Judge: better with / without / equal | API price |
 |---|---|---|---|---|

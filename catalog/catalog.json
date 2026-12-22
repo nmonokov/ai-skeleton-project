@@ -365,38 +365,6 @@
       "source": "original"
     },
     {
-      "id": "react-patterns",
-      "kind": "skill",
-      "path": "skills/react-patterns",
-      "summary": "Decides where a component, hook, action or piece of state belongs",
-      "when": "Adding to or restructuring a React frontend",
-      "phase": "implementation",
-      "groups": [
-        "ui"
-      ],
-      "requires": [
-        "react-architecture"
-      ],
-      "license": "MIT",
-      "source": "original",
-      "rewrite": "the store selector `useStore`; name the project's store, or remove it if there is none"
-    },
-    {
-      "id": "react-best-practices",
-      "kind": "skill",
-      "path": "skills/react-best-practices",
-      "summary": "33 React performance rules with wrong and right examples",
-      "when": "Writing or reviewing frontend code; a slow screen or a growing bundle",
-      "phase": "implementation",
-      "groups": [
-        "ui"
-      ],
-      "requires": [],
-      "license": "MIT",
-      "source": "https://github.com/vercel-labs/agent-skills/tree/main/skills/react-best-practices",
-      "license_file": "skills/react-best-practices/LICENSE"
-    },
-    {
       "id": "react-architecture",
       "kind": "rule",
       "path": "rules/react-architecture.md",
@@ -423,35 +391,6 @@
       "requires": [],
       "license": "MIT",
       "source": "original"
-    },
-    {
-      "id": "nodejs-best-practices",
-      "kind": "skill",
-      "path": "skills/nodejs-best-practices",
-      "summary": "Layers, errors, event loop, timeouts, validation and secrets on the server",
-      "when": "Writing server code; a request hangs or fails without a reason",
-      "phase": "implementation",
-      "groups": [
-        "node"
-      ],
-      "requires": [],
-      "license": "MIT",
-      "source": "original"
-    },
-    {
-      "id": "nodejs-backend-patterns",
-      "kind": "skill",
-      "path": "skills/nodejs-backend-patterns",
-      "summary": "Shapes for a route, a client module, a lock, a safe file write, polling and a log",
-      "when": "Adding one of these to a Node.js backend",
-      "phase": "implementation",
-      "groups": [
-        "node"
-      ],
-      "requires": [],
-      "license": "MIT",
-      "source": "original",
-      "rewrite": "the route is written for an Express-like framework and an `orders` domain; use the project's own"
     },
     {
       "id": "lua-style",
