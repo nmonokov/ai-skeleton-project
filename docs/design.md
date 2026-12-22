@@ -388,8 +388,8 @@ places are marked `ADAPT:` in the text, and `check` fails while a marker is left
 | Harness, every project | rule `harness`; skills `category-session`, `discovery-session`, `task-session`, `github` |
 | Core, recommended | skills `stop-slop`, `cold-reader`; rules `karpathy-guidelines`, `docs-style`; agents `scout`, `product-manager`, `architect` |
 | Code, recommended for programs | skills `minimal-code`, `mark-for-cleanup`, `manual-check-steps`; rules `performance`, `testing`, `coding-style`; agents `developer`, `reviewer`, `perf-reviewer`, `code-base-master` |
-| UI | agents `ux-designer`, `designer`, `ui-developer`; rules `react-architecture`, `ts-style` |
-| Other languages | rules `lua-style`, `lua-architecture`, `c-style` |
+| UI | agents `ux-designer`, `designer`, `ui-developer` |
+| Languages | rules `lua-style`, `lua-architecture`, `c-style` |
 | Research | `throttled-fetch`, `wiki-doc`, `spreadsheet-report` |
 | Game | agents `game-designer`, `modeler` |
 
@@ -399,7 +399,8 @@ places are marked `ADAPT:` in the text, and `check` fails while a marker is left
 - The repository is MIT. `stop-slop`, `minimal-code` and the oh-my-claudecode rules come from other MIT projects and
   keep their license files.
 - Whether a part helps Claude is measured by blind tests: `evals/README.md` holds the method, `evals/results/` what was
-  found. Four skills for React and Node.js showed no clear help and were removed.
+  found. Four skills and two rules for React, TypeScript and Node.js showed no clear help and were
+  removed.
 
 ## 14. GitHub
 

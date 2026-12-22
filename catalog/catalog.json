@@ -365,34 +365,6 @@
       "source": "original"
     },
     {
-      "id": "react-architecture",
-      "kind": "rule",
-      "path": "rules/react-architecture.md",
-      "summary": "Layers, state, data and files of a React frontend",
-      "when": "Always loaded; structure of the frontend",
-      "phase": "implementation",
-      "groups": [
-        "ui"
-      ],
-      "requires": [],
-      "license": "MIT",
-      "source": "original"
-    },
-    {
-      "id": "ts-style",
-      "kind": "rule",
-      "path": "rules/ts-style.md",
-      "summary": "Names, types and React form in TypeScript",
-      "when": "Always loaded; any .ts or .tsx file",
-      "phase": "implementation",
-      "groups": [
-        "ui"
-      ],
-      "requires": [],
-      "license": "MIT",
-      "source": "original"
-    },
-    {
       "id": "lua-style",
       "kind": "rule",
       "path": "rules/lua-style.md",

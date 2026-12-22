@@ -1,7 +1,8 @@
 # The rules react-architecture and ts-style
 
 2026-12-22, Claude Opus 5.6 at high effort, Claude Code 2.1.210. The cheap way of [the method](../README.md): four new
-TypeScript tasks once without a rule. Claude missed something in each, so all four went on: six pairs per rule.
+TypeScript tasks once without a rule. Claude missed something in each, so all four went on: six pairs per rule. After
+this result the owner had both removed from the catalog.
 
 | Rule | Result by the rules of the method | Checks | Judge: better with / without / equal | API price | Adds to every request |
 |---|---|---|---|---|---|
@@ -34,10 +35,11 @@ sentence does no harm; on the other task the judge saw two pairs equal and one b
 
 - `react-architecture`: two real gaps closed every time, at a fifth more cost. The judge did not think they mattered for
   these requests and noted extra files and parts nobody asked for.
-- `ts-style`: the sentence on formatting should go, or say that the style of the project comes first. What remains useful is
-  the exhaustive check of unions.
-- The method asks for a second round when a result is unclear. It was not done: the cause is known, and a repaired rule is
-  worth testing more than this one.
+- `ts-style`: the sentence on formatting contradicts the style a project already has. What was useful is the exhaustive
+  check of unions; names, size and input checks stand in `coding-style` as well.
+- The method asks for a second round when a result is unclear. It was not done: the cause is known.
+- Each rule was alone in the project. With the group `core` comes `karpathy-guidelines`, which says to match the existing
+  style, so the harm of `ts-style` may be smaller there.
 - Both rules are tested as they lie in the catalog. In a project the folders of the layers are filled in.
 - Two tasks per rule, on small projects. Structure pays off in large ones, and that was not measured.
 

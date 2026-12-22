@@ -40,7 +40,7 @@ home folder has one: name a folder outside it. A stopped `run` or `judge` goes o
 Built so far: the comparison for skills, rules and agents, and tasks for four React and Node.js skills. None of them
 clearly helped, so they were removed from the catalog: [results/four-skills.md](results/four-skills.md). Their tasks stay
 for a later part on the same topic. To run, judge or report these four again, check out the commit before their removal;
-`verify` works without them. The rules `react-architecture` and `ts-style` were compared as well:
+`verify` works without them. The rules `react-architecture` and `ts-style` went the same way:
 [results/two-rules.md](results/two-rules.md). Not built: the short runs that only ask whether a skill is opened, the
 ordinary tasks for rules, the setup for the harness parts, and the tasks for the other parts.
 

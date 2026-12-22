@@ -53,8 +53,7 @@ The themes:
 | Theme | Groups and parts |
 |---|---|
 | Any program | `core,code` |
-| Web app with React | `core,code,ui` |
-| Interface without React | `core,code`, include `ux-designer,designer,ui-developer` |
+| Web app, or any program with an interface | `core,code,ui` |
 | Server or API | `core,code` |
 | Command-line tool, library, script | `core,code`, exclude `perf-reviewer` if speed does not matter |
 | Game | `core,code,game`, and `lua` or `c` for those languages |
