@@ -308,7 +308,7 @@ export function serve(routes, delay = 40) {
 function reply(status, value) {
   const text = value === undefined ? '' : JSON.stringify(value);
   const json = async () => (value === undefined ? JSON.parse('') : value);
-  return { ok: status < 300, status, statusText: '', headers: new Headers(), json, text: async () => text };
+  return { ok: status < 300, status, statusText: '', headers: new Headers({ date: new Date().toUTCString() }), json, text: async () => text };
 }
 
 // Objects that count how often one of their fields is read

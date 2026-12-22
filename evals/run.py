@@ -238,6 +238,13 @@ def usage_of(events):
     }
 
 
+def first_request(events):
+    """Tokens Claude reads before it does anything: the prompt, the tools and every rule. The work itself is not in it."""
+    usage = next((event["message"].get("usage") or {} for event in events if event.get("type") == "assistant"), {})
+    return sum(usage.get(field) or 0
+               for field in ("input_tokens", "cache_creation_input_tokens", "cache_read_input_tokens"))
+
+
 def tool_calls(events):
     for event in events:
         if event.get("type") == "assistant":
@@ -601,6 +608,7 @@ def read_again(data, work):
             events = [json.loads(line) for line in (folder / "transcript.jsonl").read_text(encoding="utf-8").splitlines()]
             opened, run["read"], run["outside"] = look_into(events, parts[run["part"]], folder / "project")
             run["opened"] = opened or run["side"] == "opened"
+            run["first_request"] = first_request(events)
 
 
 def command_report(options, work):
@@ -645,6 +653,10 @@ def report_text(name, data):
             right = statistics.fmean(value(p["with"]) for p in pairs)
             change = f"{100 * (right / left - 1):+.0f} %" if left else ""
             lines.append(f"| {label} | {left:,.{digits}f} | {right:,.{digits}f} | {change} |")
+        lengths = [p["with"]["first_request"] - p["without"]["first_request"] for p in pairs
+                   if p["with"].get("first_request") and p["without"].get("first_request")]
+        if pairs[0]["part"]["kind"] == "rule" and lengths:
+            lines += ["", f"The rule adds {statistics.median(lengths):,.0f} tokens to every request of a session."]
         for case in sorted({p["case"] for p in pairs}):
             group = [p for p in pairs if p["case"] == case]
             lines += ["", f"### {case}", "", "| Check | Kind | without | with |", "|---|---|---|---|"]

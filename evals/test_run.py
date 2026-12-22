@@ -79,6 +79,13 @@ class Isolation(unittest.TestCase):
         self.assertEqual(read, ["phrases.md"])
         self.assertEqual(outside, ["Read ../../2/project/x.js"])
 
+    def test_the_first_request_holds_what_is_read_before_the_work(self):
+        usage = {"input_tokens": 3, "cache_creation_input_tokens": 400, "cache_read_input_tokens": 5000}
+        events = [{"type": "system"}, {"type": "assistant", "message": {"usage": usage}},
+                  {"type": "assistant", "message": {"usage": {"input_tokens": 9}}}]
+        self.assertEqual(run.first_request(events), 5403)
+        self.assertEqual(run.first_request([]), 0)
+
     def test_the_home_folder_does_not_reach_the_results(self):
         with tempfile.TemporaryDirectory() as folder, mock.patch.object(run, "RESULTS", Path(folder)):
             run.save_results("x", {"runs": [str(Path.home() / "a"), (Path.home() / "b").as_posix()], "judgements": []})

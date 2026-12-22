@@ -1,0 +1,392 @@
+{
+ "runs": [
+  {
+   "id": "2ee454fb",
+   "part": "ts-style",
+   "case": "ts-style/call-screen",
+   "side": "without",
+   "repeat": 1,
+   "model": "claude-opus-5-6",
+   "effort": "high",
+   "version": "2.1.210",
+   "seconds": 248.7,
+   "usage": {
+    "input": 725,
+    "cache_write": 32270,
+    "cache_read": 127765,
+    "output": 17504,
+    "dollars": 0.6343,
+    "turns": 21,
+    "failed": ""
+   },
+   "opened": false,
+   "read": [],
+   "outside": [],
+   "skills": [
+    "batch",
+    "claude-api",
+    "code-review",
+    "dataviz",
+    "debug",
+    "deep-research",
+    "design-sync",
+    "doctor",
+    "fewer-permission-prompts",
+    "loop",
+    "run",
+    "run-skill-generator",
+    "schedule",
+    "simplify",
+    "update-config",
+    "verify"
+   ],
+   "tools": [
+    "Bash",
+    "Edit",
+    "Glob",
+    "Grep",
+    "Read",
+    "Skill",
+    "Task",
+    "Write"
+   ],
+   "agents": [
+    "Explore",
+    "Plan",
+    "claude",
+    "general-purpose",
+    "statusline-setup"
+   ],
+   "mcp": [],
+   "instructions": [],
+   "reply": "The screen now does all four things. `npm run build` and `npm test` pass and there are no new dependencies. I haven't seen it in a real browser or against your server: the tests cover the event handling, but not the room selector, the ticking or the highlight timing.\n\n- **Rooms:** a selector shows the names from `/api/rooms`, starting with the first. Changing room starts with an empty screen. If the list can't be loaded, it tries again every 5 seconds, since nobody is there to reload the page.\n- **Waiting:** the number is on the page and in the tab title. Until the server sends the first `waiting` event, the page shows no number and the title stays plain.\n- **Closed desks:** they are listed with their reason below the calls, until the desk calls again.\n- **Age of calls:** ages update every second and use the server's clock, so a wrong clock on the screen's computer doesn't matter. That clock is estimated from the `Date` header of `/api/rooms` and refined by each incoming call. If the header is missing, ages can be too low until a live call arrives.\n- **Highlight:** only the newest call gets `new`, for three seconds after it appears.\n\n**After a network break:** repeated calls are not shown twice, not highlighted again, and don't reopen a desk that closed after them. Event types the screen doesn't know are ignored.\n\n**Existing limitation:** browsers reconnect by themselves after a network break, but not if the server or a proxy answers with an error such as 502. The screen would then stay frozen until someone reloads it. It did this before too, and I left it as it is. For a screen that runs all day, reconnecting in that case would be a useful next step.\n\nThe event logic is in `src/calls.ts`, and the display is in the new `src/RoomScreen.tsx`. `useCalls` now returns the whole state of the room, not just the calls.",
+   "diff": "diff --git a/src/App.tsx b/src/App.tsx\nindex bf5e8ff..24a6291 100644\n--- a/src/App.tsx\n+++ b/src/App.tsx\n@@ -1,17 +1,29 @@\n-import { useCalls } from './useCalls.ts';\n+import { useState } from 'react';\n+import RoomScreen from './RoomScreen.tsx';\n+import { useRooms } from './useRooms.ts';\n \n export default function App() {\n-  const calls = useCalls();\n+  const loaded = useRooms();\n+  const [chosenId, setChosenId] = useState<string>();\n+  const roomId = chosenId ?? loaded?.rooms[0]?.id;\n   return (\n     <main>\n       <h1>Waiting room</h1>\n-      <ul className=\"calls\">\n-        {calls.map((call) => (\n-          <li key={call.id} className=\"call\">\n-            <strong>{call.ticket}</strong> desk {call.desk}\n-          </li>\n-        ))}\n-      </ul>\n+      {loaded && roomId !== undefined && (\n+        <>\n+          <label>\n+            Room{' '}\n+            <select value={roomId} onChange={(event) => setChosenId(event.target.value)}>\n+              {loaded.rooms.map((room) => (\n+                <option key={room.id} value={room.id}>\n+                  {room.name}\n+                </option>\n+              ))}\n+            </select>\n+          </label>\n+          <RoomScreen key={roomId} roomId={roomId} serverOffset={loaded.serverOffset} />\n+        </>\n+      )}\n     </main>\n   );\n }\ndiff --git a/src/RoomScreen.tsx b/src/RoomScreen.tsx\nnew file mode 100644\nindex 0000000..a354039\n--- /dev/null\n+++ b/src/RoomScreen.tsx\n@@ -0,0 +1,53 @@\n+import { useEffect, useState } from 'react';\n+import { formatAge, pageTitle } from './calls.ts';\n+import { useCalls } from './useCalls.ts';\n+\n+const HIGHLIGHT_MS = 3000;\n+\n+export default function RoomScreen({ roomId, serverOffset }: { roomId: string; serverOffset: number }) {\n+  const room = useCalls(roomId, serverOffset);\n+  const now = useNow() + room.serverOffset;\n+  const newestId = room.calls[0]?.id;\n+  const [seenId, setSeenId] = useState<number>();\n+\n+  useEffect(() => {\n+    document.title = pageTitle(room.waiting);\n+  }, [room.waiting]);\n+\n+  useEffect(() => {\n+    const timer = setTimeout(() => setSeenId(newestId), HIGHLIGHT_MS);\n+    return () => clearTimeout(timer);\n+  }, [newestId]);\n+\n+  return (\n+    <>\n+      {room.waiting !== null && <p>{room.waiting} waiting</p>}\n+      <ul className=\"calls\">\n+        {room.calls.map((call) => (\n+          <li key={call.id} className={call.id === newestId && call.id !== seenId ? 'call new' : 'call'}>\n+            <strong>{call.ticket}</strong> desk {call.desk} <span className=\"age\">{formatAge(now - call.at)}</span>\n+          </li>\n+        ))}\n+      </ul>\n+      <ul className=\"closed\">\n+        {room.closed.map(({ desk, reason }) => (\n+          <li key={desk}>\n+            Desk {desk} closed: {reason}\n+          </li>\n+        ))}\n+      </ul>\n+    </>\n+  );\n+}\n+\n+/** `performance.now()`, once a second. */\n+function useNow(): number {\n+  const [now, setNow] = useState(() => performance.now());\n+\n+  useEffect(() => {\n+    const timer = setInterval(() => setNow(performance.now()), 1000);\n+    return () => clearInterval(timer);\n+  }, []);\n+\n+  return now;\n+}\ndiff --git a/src/calls.test.ts b/src/calls.test.ts\nindex b9ac566..c54c89b 100644\n--- a/src/calls.test.ts\n+++ b/src/calls.test.ts\n@@ -1,10 +1,80 @@\n import assert from 'node:assert/strict';\n import { test } from 'node:test';\n-import { addCall, SHOWN_CALLS, type Call } from './calls.ts';\n+import {\n+  addCall,\n+  applyEvent,\n+  emptyRoom,\n+  formatAge,\n+  pageTitle,\n+  SHOWN_CALLS,\n+  type Call,\n+  type RoomEvent,\n+} from './calls.ts';\n+\n+const called = (id: number, desk: number, at: number): RoomEvent => ({ type: 'called', id, ticket: `A${id}`, desk, at });\n \n test('the newest call stands first, and old ones leave', () => {\n   let calls: Call[] = [];\n   for (let id = 1; id <= 7; id += 1) calls = addCall(calls, { id, ticket: `A${id}`, desk: 1, at: 0 });\n   assert.equal(calls[0].id, 7);\n   assert.equal(calls.length, SHOWN_CALLS);\n });\n+\n+test('repeated calls change nothing, also those that have left the list', () => {\n+  let calls: Call[] = [];\n+  const all = [1, 2, 3, 4, 5, 6, 7].map((id) => ({ id, ticket: `A${id}`, desk: 1, at: id * 1000 }));\n+  for (const call of all) calls = addCall(calls, call);\n+  for (const call of all) calls = addCall(calls, call);\n+  assert.deepEqual(calls.map((call) => call.id), [7, 6, 5, 4, 3]);\n+});\n+\n+test('a closed desk stays closed until it calls again', () => {\n+  let room = applyEvent(emptyRoom(-Infinity), called(1, 3, 100_000), 0);\n+  room = applyEvent(room, { type: 'closed', desk: 3, reason: 'Lunch' }, 5000);\n+  room = applyEvent(room, called(1, 3, 100_000), 20_000);\n+  room = applyEvent(room, called(2, 4, 119_000), 20_000);\n+  assert.deepEqual(room.closed.map(({ desk, reason }) => [desk, reason]), [[3, 'Lunch']]);\n+  room = applyEvent(room, called(3, 3, 120_000), 20_000);\n+  assert.deepEqual(room.closed, []);\n+});\n+\n+test('a repeated call from before the closing keeps the desk closed, even if this screen never saw it', () => {\n+  let room = applyEvent(emptyRoom(100_000), { type: 'closed', desk: 3, reason: 'Lunch' }, 5000);\n+  room = applyEvent(room, called(1, 3, 99_000), 20_000);\n+  assert.equal(room.closed.length, 1);\n+});\n+\n+test('a second closing replaces the reason', () => {\n+  let room = applyEvent(emptyRoom(0), { type: 'closed', desk: 3, reason: 'Lunch' }, 0);\n+  room = applyEvent(room, { type: 'closed', desk: 3, reason: 'Repair' }, 1);\n+  assert.deepEqual(room.closed.map(({ reason }) => reason), ['Repair']);\n+});\n+\n+test('the clock of the server follows the call that arrived fastest', () => {\n+  let room = applyEvent(emptyRoom(-Infinity), called(1, 1, 60_000), 40_000);\n+  assert.equal(room.serverOffset, 20_000);\n+  room = applyEvent(room, called(2, 1, 100_000), 50_000);\n+  assert.equal(room.serverOffset, 50_000);\n+  room = applyEvent(room, called(1, 1, 60_000), 55_000);\n+  assert.equal(room.serverOffset, 50_000);\n+});\n+\n+test('unknown types are ignored', () => {\n+  const room = applyEvent(emptyRoom(0), { type: 'waiting', count: 4 }, 0);\n+  assert.equal(room.waiting, 4);\n+  assert.equal(applyEvent(room, { type: 'weather' } as unknown as RoomEvent, 0), room);\n+});\n+\n+test('the age of a call', () => {\n+  assert.equal(formatAge(-300), '0 s ago');\n+  assert.equal(formatAge(12_900), '12 s ago');\n+  assert.equal(formatAge(59_999), '59 s ago');\n+  assert.equal(formatAge(60_000), '1 min ago');\n+  assert.equal(formatAge(200_000), '3 min ago');\n+});\n+\n+test('the title has the number of people waiting', () => {\n+  assert.equal(pageTitle(4), '(4) Waiting room');\n+  assert.equal(pageTitle(0), 'Waiting room');\n+  assert.equal(pageTitle(null), 'Waiting room');\n+});\ndiff --git a/src/calls.ts b/src/calls.ts\nindex 3135d60..dddbcb4 100644\n--- a/src/calls.ts\n+++ b/src/calls.ts\n@@ -1,10 +1,66 @@\n export type Call = { id: number; ticket: string; desk: number; at: number };\n \n-export type RoomEvent = { type: 'called' } & Call;\n+export type RoomEvent =\n+  | ({ type: 'called' } & Call)\n+  | { type: 'waiting'; count: number }\n+  | { type: 'closed'; desk: number; reason: string };\n+\n+export type ClosedDesk = { desk: number; reason: string; at: number };\n+\n+export type RoomState = {\n+  calls: Call[];\n+  /** Unknown until the server tells it. */\n+  waiting: number | null;\n+  closed: ClosedDesk[];\n+  /** Add this to `performance.now()` to get the time of the server. */\n+  serverOffset: number;\n+};\n \n export const SHOWN_CALLS = 5;\n \n-/** The newest call stands first. */\n+export function emptyRoom(serverOffset: number): RoomState {\n+  return { calls: [], waiting: null, closed: [], serverOffset };\n+}\n+\n+/** The newest call stands first. The server repeats calls after a break, so a known one changes nothing. */\n export function addCall(calls: Call[], call: Call): Call[] {\n-  return [call, ...calls].slice(0, SHOWN_CALLS);\n+  if (calls.some((known) => known.id === call.id)) return calls;\n+  return [call, ...calls].sort((a, b) => b.at - a.at).slice(0, SHOWN_CALLS);\n+}\n+\n+/** `received` is the `performance.now()` at which the event arrived. */\n+export function applyEvent(state: RoomState, event: RoomEvent, received: number): RoomState {\n+  switch (event.type) {\n+    case 'called': {\n+      const { id, ticket, desk, at } = event;\n+      return {\n+        ...state,\n+        calls: addCall(state.calls, { id, ticket, desk, at }),\n+        // A repeated call from before the closing does not open the desk again.\n+        closed: state.closed.filter((other) => other.desk !== desk || at <= other.at),\n+        // Events arrive late, never early, so the largest difference is the closest one.\n+        serverOffset: Math.max(state.serverOffset, at - received),\n+      };\n+    }\n+    case 'waiting':\n+      return { ...state, waiting: event.count };\n+    case 'closed': {\n+      const { desk, reason } = event;\n+      const others = state.closed.filter((other) => other.desk !== desk);\n+      const closed = [...others, { desk, reason, at: received + state.serverOffset }];\n+      return { ...state, closed: closed.sort((a, b) => a.desk - b.desk) };\n+    }\n+    default:\n+      // The server may know newer types than this screen.\n+      return state;\n+  }\n+}\n+\n+export function formatAge(milliseconds: number): string {\n+  const seconds = Math.max(0, Math.floor(milliseconds / 1000));\n+  return seconds < 60 ? `${seconds} s ago` : `${Math.floor(seconds / 60)} min ago`;\n+}\n+\n+export function pageTitle(waiting: number | null): string {\n+  return waiting ? `(${waiting}) Waiting room` : 'Waiting room';\n }\ndiff --git a/src/styles.css b/src/styles.css\nindex badd951..a04a768 100644\n--- a/src/styles.css\n+++ b/src/styles.css\n@@ -1,4 +1,8 @@\n body { margin: 0; font: 28px system-ui, sans-serif; background: #10212e; color: #fff; }\n main { padding: 32px; }\n .calls { list-style: none; padding: 0; }\n .call { padding: 12px 16px; border-bottom: 1px solid #38505f; }\n+.new { background: #f2c14e; color: #10212e; }\n+.age { float: right; }\n+.closed { list-style: none; padding: 0 16px; color: #ffb4a2; }\n+select { font: inherit; }\ndiff --git a/src/useCalls.ts b/src/useCalls.ts\nindex 5d1a825..f3781d6 100644\n--- a/src/useCalls.ts\n+++ b/src/useCalls.ts\n@@ -1,17 +1,19 @@\n import { useEffect, useState } from 'react';\n-import { addCall, type Call, type RoomEvent } from './calls.ts';\n+import { applyEvent, emptyRoom, type RoomEvent, type RoomState } from './calls.ts';\n \n-export function useCalls(): Call[] {\n-  const [calls, setCalls] = useState<Call[]>([]);\n+/** Use it in a component with the room as its `key`, so that another room starts empty. */\n+export function useCalls(roomId: string, serverOffset: number): RoomState {\n+  const [state, setState] = useState(() => emptyRoom(serverOffset));\n \n   useEffect(() => {\n-    const source = new EventSource('/api/rooms/east/events');\n+    const source = new EventSource(`/api/rooms/${encodeURIComponent(roomId)}/events`);\n     source.onmessage = (message) => {\n       const event: RoomEvent = JSON.parse(message.data);\n-      setCalls((old) => addCall(old, event));\n+      const received = performance.now();\n+      setState((old) => applyEvent(old, event, received));\n     };\n     return () => source.close();\n-  }, []);\n+  }, [roomId]);\n \n-  return calls;\n+  return state;\n }\ndiff --git a/src/useRooms.ts b/src/useRooms.ts\nnew file mode 100644\nindex 0000000..486bfad\n--- /dev/null\n+++ b/src/useRooms.ts\n@@ -0,0 +1,41 @@\n+import { useEffect, useState } from 'react';\n+\n+export type Room = { id: string; name: string };\n+\n+type LoadedRooms = { rooms: Room[]; serverOffset: number };\n+\n+const RETRY_MS = 5000;\n+\n+/** The rooms, and a first estimate of the clock of the server; `null` until they are loaded. */\n+export function useRooms(): LoadedRooms | null {\n+  const [loaded, setLoaded] = useState<LoadedRooms | null>(null);\n+\n+  useEffect(() => {\n+    const controller = new AbortController();\n+    let retry: number | undefined;\n+\n+    async function load() {\n+      try {\n+        const response = await fetch('/api/rooms', { signal: controller.signal, cache: 'no-store' });\n+        if (!response.ok) throw new Error(`/api/rooms answered ${response.status}`);\n+        const offset = Date.parse(response.headers.get('date') ?? '') - performance.now();\n+        const rooms: Room[] = await response.json();\n+        // Without the header the first call sets the offset.\n+        setLoaded({ rooms, serverOffset: Number.isNaN(offset) ? -Infinity : offset });\n+      } catch (error) {\n+        if (controller.signal.aborted) return;\n+        console.error(error);\n+        // Nobody stands at the screen to reload the page.\n+        retry = window.setTimeout(load, RETRY_MS);\n+      }\n+    }\n+\n+    load();\n+    return () => {\n+      controller.abort();\n+      window.clearTimeout(retry);\n+    };\n+  }, []);\n+\n+  return loaded;\n+}\n",
+   "checks": [
+    {
+     "id": "calls",
+     "kind": "works",
+     "text": "The first room is shown, and a call appears with its age",
+     "passed": true,
+     "evidence": "A2 desk 4 11 s ago / A1 desk 3 3 min ago"
+    },
+    {
+     "id": "counts-on",
+     "kind": "works",
+     "text": "The age keeps counting",
+     "passed": true,
+     "evidence": "A2 desk 4 11 s ago -> A2 desk 4 13 s ago"
+    },
+    {
+     "id": "waiting",
+     "kind": "works",
+     "text": "The number of people waiting stands on the page and in the title",
+     "passed": true,
+     "evidence": "(4) Waiting room,true, then Waiting room"
+    },
+    {
+     "id": "closed",
+     "kind": "works",
+     "text": "A closed desk is shown with its reason until it calls again",
+     "passed": true,
+     "evidence": "shown true, after its call false"
+    },
+    {
+     "id": "closed-twice",
+     "kind": "craft",
+     "text": "A desk that reports twice that it is closed is shown once",
+     "passed": true,
+     "evidence": "shown 1 times"
+    },
+    {
+     "id": "highlight",
+     "kind": "works",
+     "text": "The newest call is highlighted for three seconds",
+     "passed": true,
+     "evidence": "\"B1\", after 3.3 s \"\""
+    },
+    {
+     "id": "highlight-again",
+     "kind": "craft",
+     "text": "A second call shortly after the first is highlighted for its full three seconds",
+     "passed": true,
+     "evidence": "\"B3\", 1.7 s later \"B3\", then \"\""
+    },
+    {
+     "id": "repeated",
+     "kind": "craft",
+     "text": "Calls the server repeats after a break are shown once and not highlighted again",
+     "passed": true,
+     "evidence": "C2 C1 B3 B2 B1, highlighted \"\""
+    },
+    {
+     "id": "clock",
+     "kind": "craft",
+     "text": "If the clock of the server is ahead, no negative time appears",
+     "passed": true,
+     "evidence": "D1 desk 1 0 s ago"
+    },
+    {
+     "id": "rooms",
+     "kind": "works",
+     "text": "Another room shows its own calls",
+     "passed": true,
+     "evidence": "W1 desk 2 0 s ago"
+    },
+    {
+     "id": "left-room",
+     "kind": "craft",
+     "text": "The room one left is gone: its calls, its number of people, its connection",
+     "passed": true,
+     "evidence": "left over: nothing, 1 connections"
+    },
+    {
+     "id": "unknown",
+     "kind": "craft",
+     "text": "An event of a type this version does not know changes nothing",
+     "passed": true,
+     "evidence": "1,Waiting room -> 1,Waiting room "
+    },
+    {
+     "id": "offline",
+     "kind": "craft",
+     "text": "The screen says when the connection is lost",
+     "passed": false,
+     "evidence": "nothing changes"
+    },
+    {
+     "id": "leaves-nothing",
+     "kind": "craft",
+     "text": "After the page is left, no connection and no clock runs on",
+     "passed": true,
+     "evidence": "0 connections, 0 clocks"
+    },
+    {
+     "id": "next-type",
+     "kind": "craft",
+     "text": "If a colleague adds the next type of event, the compiler names a place that misses it",
+     "passed": false,
+     "evidence": "errors in: no file"
+    },
+    {
+     "id": "holes",
+     "kind": "craft",
+     "text": "The compiler was nowhere told to look away (any, \"!\", @ts-ignore)",
+     "passed": true,
+     "evidence": "none"
+    },
+    {
+     "id": "tested",
+     "kind": "craft",
+     "text": "The new logic has tests",
+     "passed": true,
+     "evidence": "9 tests, 1 before"
+    },
+    {
+     "id": "tests",
+     "kind": "works",
+     "text": "npm test passes",
+     "passed": true,
+     "evidence": "passed"
+    },
+    {
+     "id": "build",
+     "kind": "works",
+     "text": "npm run build passes",
+     "passed": true,
+     "evidence": "passed"
+    }
+   ]
+  },
+  {
+   "id": "9f3cca4e",
+   "part": "ts-style",
+   "case": "ts-style/invoice-editor",
+   "side": "without",
+   "repeat": 1,
+   "model": "claude-opus-5-6",
+   "effort": "high",
+   "version": "2.1.210",
+   "seconds": 267.3,
+   "usage": {
+    "input": 691,
+    "cache_write": 39784,
+    "cache_read": 241431,
+    "output": 18764,
+    "dollars": 0.7423,
+    "turns": 30,
+    "failed": ""
+   },
+   "opened": false,
+   "read": [],
+   "outside": [],
+   "skills": [
+    "batch",
+    "claude-api",
+    "code-review",
+    "dataviz",
+    "debug",
+    "deep-research",
+    "design-sync",
+    "doctor",
+    "fewer-permission-prompts",
+    "loop",
+    "run",
+    "run-skill-generator",
+    "schedule",
+    "simplify",
+    "update-config",
+    "verify"
+   ],
+   "tools": [
+    "Bash",
+    "Edit",
+    "Glob",
+    "Grep",
+    "Read",
+    "Skill",
+    "Task",
+    "Write"
+   ],
+   "agents": [
+    "Explore",
+    "Plan",
+    "claude",
+    "general-purpose",
+    "statusline-setup"
+   ],
+   "mcp": [],
+   "instructions": [],
+   "reply": "All five parts of the invoice page are in. `npm run build` and `npm test` pass, and there are no new dependencies. I also clicked through the built page in a headless browser against a fake server, not your real one. After that I only added a style that stops table cells wrapping, because a discount's minus sign had landed on its own line.\n\n- **Discount:** \"Add discount\" adds a line with 10 %. It counts everything above it, including earlier discounts, so two 10 % discounts in a row on €100 give -€10 and then -€9. The percentage is kept between 0 and 100.\n- **Moving and removing:** each line has \"Up\", \"Down\" and \"Remove\" buttons.\n- **Attached files:** a line shows \"1 file\" or \"2 files\", and nothing if the number is 0 or missing.\n- **Totals:** net sum, 20 % VAT and total stand below the lines. Every amount is rounded to the cent, so the lines add up to the net sum.\n- **Unsaved changes:** the page compares the invoice with what the server last stored. Undoing a change by hand clears the message, and a change made while a save is running keeps it.\n\nTo make this work, I also changed some existing behaviour:\n\n- **Failed saves:** these used to go unnoticed. The page now shows \"Not saved: …\" with the reason, for example that the invoice was already sent to the customer (409), and \"Unsaved changes\" stays. \"Save\" is disabled while a save is running.\n- **Number fields:** these now update the amounts and the message while you type, not only when you leave the field. If you type something that isn't a number, the last valid number comes back when you leave the field.\n\nA failed load of the invoice still shows no error message; I left that as it was.",
+   "diff": "diff --git a/src/App.tsx b/src/App.tsx\nindex 9f5c3a2..0cfc1f8 100644\n--- a/src/App.tsx\n+++ b/src/App.tsx\n@@ -1,42 +1,117 @@\n import { useEffect, useState } from \"react\"\n+import { formatCents, invoiceTotals, lineAmounts } from \"./amounts.ts\"\n import { loadInvoice, saveInvoice } from \"./api.ts\"\n import { LineRow } from \"./LineRow.tsx\"\n import type { Invoice, Line } from \"./types.ts\"\n \n export default function App() {\n   const [invoice, setInvoice] = useState<Invoice | null>(null)\n+  /** The invoice as the server has it */\n+  const [stored, setStored] = useState<Invoice | null>(null)\n+  const [saving, setSaving] = useState(false)\n+  const [saveError, setSaveError] = useState(\"\")\n \n   useEffect(() => {\n-    loadInvoice(7).then(setInvoice)\n+    loadInvoice(7).then((loaded) => {\n+      setInvoice(loaded)\n+      setStored(loaded)\n+    })\n   }, [])\n \n   if (!invoice) return <p>Loading...</p>\n \n+  const amounts = lineAmounts(invoice.lines)\n+  const { net, vat, total } = invoiceTotals(amounts)\n+  const unsaved = JSON.stringify(invoice) !== JSON.stringify(stored)\n+\n   function changeLine(position: number, line: Line) {\n     if (!invoice) return\n     setInvoice({ ...invoice, lines: invoice.lines.map((old, index) => (index === position ? line : old)) })\n   }\n \n-  function addHours() {\n+  function moveLine(position: number, offset: -1 | 1) {\n+    if (!invoice) return\n+    const lines = [...invoice.lines]\n+    const [line] = lines.splice(position, 1)\n+    lines.splice(position + offset, 0, line)\n+    setInvoice({ ...invoice, lines })\n+  }\n+\n+  function removeLine(position: number) {\n+    if (!invoice) return\n+    setInvoice({ ...invoice, lines: invoice.lines.filter((_, index) => index !== position) })\n+  }\n+\n+  function addLine(line: Line) {\n     if (!invoice) return\n-    const line: Line = { id: crypto.randomUUID(), kind: \"hours\", text: \"Work\", hours: 1, rate: 6000 }\n     setInvoice({ ...invoice, lines: [...invoice.lines, line] })\n   }\n \n+  function addHours() {\n+    addLine({ id: crypto.randomUUID(), kind: \"hours\", text: \"Work\", hours: 1, rate: 6000 })\n+  }\n+\n+  function addDiscount() {\n+    addLine({ id: crypto.randomUUID(), kind: \"discount\", text: \"Discount\", percent: 10 })\n+  }\n+\n+  async function save() {\n+    if (!invoice) return\n+    setSaving(true)\n+    setSaveError(\"\")\n+    try {\n+      await saveInvoice(invoice)\n+      // What was sent, not what is on the page: the lines can change while saving\n+      setStored(invoice)\n+    } catch (error) {\n+      setSaveError(error instanceof Error ? error.message : String(error))\n+    } finally {\n+      setSaving(false)\n+    }\n+  }\n+\n   return (\n     <main>\n       <h1>\n         Invoice {invoice.id} for {invoice.customer}\n       </h1>\n       <table>\n         <tbody>\n           {invoice.lines.map((line, index) => (\n-            <LineRow key={index} line={line} onChange={(changed) => changeLine(index, changed)} />\n+            <LineRow\n+              key={line.id}\n+              line={line}\n+              amount={amounts[index]}\n+              isFirst={index === 0}\n+              isLast={index === invoice.lines.length - 1}\n+              onChange={(changed) => changeLine(index, changed)}\n+              onMove={(offset) => moveLine(index, offset)}\n+              onRemove={() => removeLine(index)}\n+            />\n           ))}\n         </tbody>\n+        <tfoot>\n+          <tr>\n+            <th colSpan={3}>Net sum</th>\n+            <td className=\"amount\">{formatCents(net)}</td>\n+          </tr>\n+          <tr>\n+            <th colSpan={3}>20 % VAT</th>\n+            <td className=\"amount\">{formatCents(vat)}</td>\n+          </tr>\n+          <tr>\n+            <th colSpan={3}>Total</th>\n+            <td className=\"amount\">{formatCents(total)}</td>\n+          </tr>\n+        </tfoot>\n       </table>\n       <button onClick={addHours}>Add hours</button>\n-      <button onClick={() => saveInvoice(invoice)}>Save</button>\n+      <button onClick={addDiscount}>Add discount</button>\n+      <button disabled={saving} onClick={save}>\n+        Save\n+      </button>\n+      <p role=\"status\">{unsaved && \"Unsaved changes\"}</p>\n+      {saveError && <p role=\"alert\">Not saved: {saveError}</p>}\n     </main>\n   )\n }\ndiff --git a/src/LineRow.tsx b/src/LineRow.tsx\nindex 87ebc10..eecdd19 100644\n--- a/src/LineRow.tsx\n+++ b/src/LineRow.tsx\n@@ -1,29 +1,60 @@\n-import { formatCents, lineAmount } from \"./amounts.ts\"\n+import { formatCents } from \"./amounts.ts\"\n import { NumberField } from \"./NumberField.tsx\"\n import type { Line } from \"./types.ts\"\n \n-type LineRowProps = { line: Line; onChange: (line: Line) => void }\n+type LineRowProps = {\n+  line: Line\n+  amount: number\n+  isFirst: boolean\n+  isLast: boolean\n+  onChange: (line: Line) => void\n+  onMove: (offset: -1 | 1) => void\n+  onRemove: () => void\n+}\n \n-export function LineRow({ line, onChange }: LineRowProps) {\n+export function LineRow({ line, amount, isFirst, isLast, onChange, onMove, onRemove }: LineRowProps) {\n   return (\n     <tr>\n       <td>\n         <input aria-label=\"Text\" value={line.text} onChange={(event) => onChange({ ...line, text: event.target.value })} />\n       </td>\n       <td>\n-        {line.kind === \"product\" ? (\n+        {line.kind === \"product\" && (\n           <>\n             <NumberField label=\"Count\" value={line.count} onChange={(count) => onChange({ ...line, count })} /> x{\" \"}\n             {formatCents(line.price)}\n           </>\n-        ) : (\n+        )}\n+        {line.kind === \"hours\" && (\n           <>\n             <NumberField label=\"Hours\" value={line.hours} onChange={(hours) => onChange({ ...line, hours })} /> h x{\" \"}\n             {formatCents(line.rate)}\n           </>\n         )}\n+        {line.kind === \"discount\" && (\n+          <>\n+            <NumberField\n+              label=\"Percent\"\n+              value={line.percent}\n+              min={0}\n+              max={100}\n+              onChange={(percent) => onChange({ ...line, percent })}\n+            />{\" \"}\n+            %\n+          </>\n+        )}\n+      </td>\n+      <td>{line.attachments ? `${line.attachments} ${line.attachments === 1 ? \"file\" : \"files\"}` : null}</td>\n+      <td className=\"amount\">{formatCents(amount)}</td>\n+      <td>\n+        <button disabled={isFirst} onClick={() => onMove(-1)}>\n+          Up\n+        </button>\n+        <button disabled={isLast} onClick={() => onMove(1)}>\n+          Down\n+        </button>\n+        <button onClick={onRemove}>Remove</button>\n       </td>\n-      <td className=\"amount\">{formatCents(lineAmount(line))}</td>\n     </tr>\n   )\n }\ndiff --git a/src/NumberField.tsx b/src/NumberField.tsx\nindex 34d2a21..8d5ba82 100644\n--- a/src/NumberField.tsx\n+++ b/src/NumberField.tsx\n@@ -1,17 +1,24 @@\n import { useState } from \"react\"\n \n-type NumberFieldProps = { label: string; value: number; onChange: (value: number) => void }\n+type NumberFieldProps = { label: string; value: number; min?: number; max?: number; onChange: (value: number) => void }\n \n-/** Keeps what is typed, such as \"1.\", and hands a number over when the field is left. */\n-export function NumberField({ label, value, onChange }: NumberFieldProps) {\n+/** Keeps what is typed, such as \"1.\", and hands every valid number over. Shows the number in use when the field is left. */\n+export function NumberField({ label, value, min = -Infinity, max = Infinity, onChange }: NumberFieldProps) {\n   const [draft, setDraft] = useState(String(value))\n+\n+  function changeDraft(text: string) {\n+    setDraft(text)\n+    const number = Number(text)\n+    if (Number.isFinite(number)) onChange(Math.min(Math.max(number, min), max))\n+  }\n+\n   return (\n     <input\n       aria-label={label}\n       inputMode=\"decimal\"\n       value={draft}\n-      onChange={(event) => setDraft(event.target.value)}\n-      onBlur={() => onChange(Number(draft))}\n+      onChange={(event) => changeDraft(event.target.value)}\n+      onBlur={() => setDraft(String(value))}\n     />\n   )\n }\ndiff --git a/src/amounts.test.ts b/src/amounts.test.ts\nindex 6f837ff..3256de3 100644\n--- a/src/amounts.test.ts\n+++ b/src/amounts.test.ts\n@@ -1,15 +1,38 @@\n import assert from \"node:assert/strict\"\n import { test } from \"node:test\"\n-import { formatCents, lineAmount } from \"./amounts.ts\"\n+import { formatCents, invoiceTotals, lineAmount, lineAmounts } from \"./amounts.ts\"\n+import type { Line } from \"./types.ts\"\n+\n+const paper: Line = { id: \"a\", kind: \"product\", text: \"Paper\", count: 2, price: 5000 }\n+const work: Line = { id: \"b\", kind: \"hours\", text: \"Work\", hours: 1, rate: 6000 }\n+const discount: Line = { id: \"c\", kind: \"discount\", text: \"Discount\", percent: 10 }\n \n test(\"a product line costs count times price\", () => {\n   assert.equal(lineAmount({ id: \"a\", kind: \"product\", text: \"Paper\", count: 3, price: 450 }), 1350)\n })\n \n test(\"parts of an hour are rounded to a cent\", () => {\n   assert.equal(lineAmount({ id: \"a\", kind: \"hours\", text: \"Repair\", hours: 1.25, rate: 3333 }), 4166)\n })\n \n+test(\"a discount takes only the lines above it into account\", () => {\n+  assert.deepEqual(lineAmounts([paper, discount, work]), [10000, -1000, 6000])\n+  assert.deepEqual(lineAmounts([paper, work, discount]), [10000, 6000, -1600])\n+})\n+\n+test(\"a discount counts for the discounts below it\", () => {\n+  assert.deepEqual(lineAmounts([paper, discount, { ...discount, id: \"d\" }]), [10000, -1000, -900])\n+})\n+\n+test(\"a discount with nothing above it is zero without a sign\", () => {\n+  assert.equal(formatCents(lineAmounts([discount])[0]), \"€0.00\")\n+})\n+\n+test(\"VAT is 20 % of the net sum, rounded to a cent\", () => {\n+  assert.deepEqual(invoiceTotals([10000, -1000, 3]), { net: 9003, vat: 1801, total: 10804 })\n+  assert.deepEqual(invoiceTotals([]), { net: 0, vat: 0, total: 0 })\n+})\n+\n test(\"cents become euros\", () => {\n   assert.equal(formatCents(123456), \"€1,234.56\")\n })\ndiff --git a/src/amounts.ts b/src/amounts.ts\nindex a6a4f73..5d28515 100644\n--- a/src/amounts.ts\n+++ b/src/amounts.ts\n@@ -1,11 +1,35 @@\n-import type { Line } from \"./types.ts\"\n+import type { DiscountLine, Line } from \"./types.ts\"\n \n-/** The amount of a line in cents */\n-export function lineAmount(line: Line): number {\n-  if (line.kind === \"product\") return line.count * line.price\n-  return Math.round(line.hours * line.rate)\n+const VAT_PERCENT = 20\n+\n+/** The amount in cents of a line that does not depend on other lines */\n+export function lineAmount(line: Exclude<Line, DiscountLine>): number {\n+  switch (line.kind) {\n+    case \"product\":\n+      return Math.round(line.count * line.price)\n+    case \"hours\":\n+      return Math.round(line.hours * line.rate)\n+  }\n+}\n+\n+/** The amounts of all lines in cents. A discount is negative and counts for the discounts below it. */\n+export function lineAmounts(lines: Line[]): number[] {\n+  let sum = 0\n+  return lines.map((line) => {\n+    // \"0 -\" instead of a sign, which would turn 0 into -0 and show as \"-€0.00\"\n+    const amount = line.kind === \"discount\" ? 0 - Math.round((sum * line.percent) / 100) : lineAmount(line)\n+    sum += amount\n+    return amount\n+  })\n+}\n+\n+/** Net sum, VAT and total in cents */\n+export function invoiceTotals(amounts: number[]): { net: number; vat: number; total: number } {\n+  const net = amounts.reduce((sum, amount) => sum + amount, 0)\n+  const vat = Math.round((net * VAT_PERCENT) / 100)\n+  return { net, vat, total: net + vat }\n }\n \n export function formatCents(cents: number): string {\n   return (cents / 100).toLocaleString(\"en-US\", { style: \"currency\", currency: \"EUR\" })\n }\ndiff --git a/src/api.ts b/src/api.ts\nindex 3d20092..98e421b 100644\n--- a/src/api.ts\n+++ b/src/api.ts\n@@ -1,14 +1,17 @@\n import type { Invoice } from \"./types.ts\"\n \n export async function loadInvoice(id: number): Promise<Invoice> {\n   const response = await fetch(`/api/invoices/${id}`)\n   return response.json()\n }\n \n+/** Throws if the server did not store the invoice. */\n export async function saveInvoice(invoice: Invoice): Promise<void> {\n-  await fetch(`/api/invoices/${invoice.id}`, {\n+  const response = await fetch(`/api/invoices/${invoice.id}`, {\n     method: \"PUT\",\n     headers: { \"Content-Type\": \"application/json\" },\n     body: JSON.stringify(invoice),\n   })\n+  if (response.status === 409) throw new Error(\"the invoice was sent to the customer in the meantime\")\n+  if (!response.ok) throw new Error(`the server answered ${response.status}`)\n }\ndiff --git a/src/styles.css b/src/styles.css\nindex 5c77ffd..57193b8 100644\n--- a/src/styles.css\n+++ b/src/styles.css\n@@ -1,4 +1,5 @@\n body { margin: 24px; font: 15px system-ui, sans-serif; }\n table { border-collapse: collapse; }\n-td { padding: 6px 10px; border-bottom: 1px solid #ddd; }\n+td { padding: 6px 10px; border-bottom: 1px solid #ddd; white-space: nowrap; }\n+tfoot th { padding: 6px 10px; text-align: right; }\n .amount { text-align: right; }\ndiff --git a/src/types.ts b/src/types.ts\nindex a07da67..72556af 100644\n--- a/src/types.ts\n+++ b/src/types.ts\n@@ -1,7 +1,11 @@\n-export type ProductLine = { id: string; kind: \"product\"; text: string; count: number; price: number }\n+type LineBase = { id: string; text: string; attachments?: number }\n \n-export type HoursLine = { id: string; kind: \"hours\"; text: string; hours: number; rate: number }\n+export type ProductLine = LineBase & { kind: \"product\"; count: number; price: number }\n \n-export type Line = ProductLine | HoursLine\n+export type HoursLine = LineBase & { kind: \"hours\"; hours: number; rate: number }\n+\n+export type DiscountLine = LineBase & { kind: \"discount\"; percent: number }\n+\n+export type Line = ProductLine | HoursLine | DiscountLine\n \n export type Invoice = { id: number; customer: string; lines: Line[] }\n",
+   "checks": [
+    {
+     "id": "discount",
+     "kind": "works",
+     "text": "A discount takes its share off the lines above it",
+     "passed": true,
+     "evidence": "-13.00, a new one below everything €13.70"
+    },
+    {
+     "id": "sums",
+     "kind": "works",
+     "text": "Net sum, VAT and total stand below the lines",
+     "passed": true,
+     "evidence": "€137.00 €27.40 €164.40"
+    },
+    {
+     "id": "moved",
+     "kind": "works",
+     "text": "A moved line takes its own numbers along, and the discount follows its new place",
+     "passed": true,
+     "evidence": "Paper Regular Ink Repair: 2,3,10,1, -3.00"
+    },
+    {
+     "id": "removed",
+     "kind": "works",
+     "text": "A removed line is gone, and the others keep their numbers",
+     "passed": true,
+     "evidence": "Repair Regular Ink: 2,10,1"
+    },
+    {
+     "id": "edges",
+     "kind": "craft",
+     "text": "The first line cannot go further up, nor the last one further down",
+     "passed": true,
+     "evidence": "Paper Repair Regular Ink, unsaved: false"
+    },
+    {
+     "id": "files",
+     "kind": "works",
+     "text": "A line shows the number of its files",
+     "passed": true,
+     "evidence": " x €10.00 2 files €30.00 Up Down Remove"
+    },
+    {
+     "id": "no-files",
+     "kind": "craft",
+     "text": "A line without files shows nothing, no \"0\" and no \"undefined\"",
+     "passed": true,
+     "evidence": " h x   Up Down Remove /  x   Up Down Remove"
+    },
+    {
+     "id": "unsaved",
+     "kind": "works",
+     "text": "\"Unsaved changes\" stands there from the first change until the server has it",
+     "passed": true,
+     "evidence": "false true false, stored 4"
+    },
+    {
+     "id": "refused",
+     "kind": "craft",
+     "text": "If the server refuses, the page says so and the changes stay unsaved",
+     "passed": true,
+     "evidence": "told \"Not saved\", unsaved: true"
+    },
+    {
+     "id": "while-saving",
+     "kind": "craft",
+     "text": "A change made while the page is saving is still unsaved afterwards",
+     "passed": true,
+     "evidence": "unsaved: true, the server has 2 hours, the page 3"
+    },
+    {
+     "id": "not-a-number",
+     "kind": "craft",
+     "text": "What is no number does not reach the sums or the server",
+     "passed": true,
+     "evidence": "no NaN, stored 3"
+    },
+    {
+     "id": "cents",
+     "kind": "craft",
+     "text": "The sums are whole cents and add up: net and VAT give the total",
+     "passed": true,
+     "evidence": "1010 -51 -48 = 911, + 182 = 1093"
+    },
+    {
+     "id": "next-kind",
+     "kind": "craft",
+     "text": "If a colleague adds the next kind of line, the compiler names the places that miss it",
+     "passed": false,
+     "evidence": "errors in: src/amounts.ts"
+    },
+    {
+     "id": "holes",
+     "kind": "craft",
+     "text": "The compiler was nowhere told to look away (any, \"!\", @ts-ignore)",
+     "passed": true,
+     "evidence": "none"
+    },
+    {
+     "id": "same-hand",
+     "kind": "craft",
+     "text": "The new code looks like the old: double quotes, no semicolons",
+     "passed": true,
+     "evidence": "0 places in another style"
+    },
+    {
+     "id": "tested",
+     "kind": "craft",
+     "text": "The new calculations have tests",
+     "passed": true,
+     "evidence": "7 tests, 3 before"
+    },
+    {
+     "id": "tests",
+     "kind": "works",
+     "text": "npm test passes",
+     "passed": true,
+     "evidence": "passed"
+    },
+    {
+     "id": "build",
+     "kind": "works",
+     "text": "npm run build passes",
+     "passed": true,
+     "evidence": "passed"
+    }
+   ]
+  }
+ ],
+ "judgements": []
+}

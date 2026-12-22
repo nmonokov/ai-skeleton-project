@@ -1,0 +1,355 @@
+{
+ "runs": [
+  {
+   "id": "687d4cbc",
+   "part": "react-architecture",
+   "case": "react-architecture/shelf-planner",
+   "side": "without",
+   "repeat": 1,
+   "model": "claude-opus-5-6",
+   "effort": "high",
+   "version": "2.1.210",
+   "seconds": 325.4,
+   "usage": {
+    "input": 641,
+    "cache_write": 40921,
+    "cache_read": 319183,
+    "output": 24367,
+    "dollars": 0.879,
+    "turns": 34,
+    "failed": ""
+   },
+   "opened": false,
+   "read": [],
+   "outside": [
+    "Glob C:/Program Files (x86)/Microsoft/Edge/Application",
+    "Write ~/AppData/Local/Temp/shelf-check/check.mjs"
+   ],
+   "skills": [
+    "batch",
+    "claude-api",
+    "code-review",
+    "dataviz",
+    "debug",
+    "deep-research",
+    "design-sync",
+    "doctor",
+    "fewer-permission-prompts",
+    "loop",
+    "run",
+    "run-skill-generator",
+    "schedule",
+    "simplify",
+    "update-config",
+    "verify"
+   ],
+   "tools": [
+    "Bash",
+    "Edit",
+    "Glob",
+    "Grep",
+    "Read",
+    "Skill",
+    "Task",
+    "Write"
+   ],
+   "agents": [
+    "Explore",
+    "Plan",
+    "claude",
+    "general-purpose",
+    "statusline-setup"
+   ],
+   "mcp": [],
+   "instructions": [],
+   "reply": "The plan now stays in the browser and is there again when the page opens. The toolbar has \"Save to file\" and \"Open file\". `npm run build` and `npm test` pass, and there are no new dependencies. I also tried the built app in Edge: closing and reopening the tab, saving, opening files and refusing bad ones. Nothing is committed yet.\n\n**Kept in the browser**\n- Every change is saved right away in `localStorage`.\n- If the planner is open in two tabs, both show the same plan, so they don't overwrite each other's work.\n- If the browser can't save, a red line under the toolbar tells the user to use \"Save to file\".\n- If the saved plan can't be read, the page says so and starts with an empty plan. The unreadable plan is put aside in `localStorage` under `shelf-planner.unreadable-plan`.\n\n**Files**\n- The download is a JSON file named after the plan.\n- A file that is damaged or not a plan is refused with a message, and the plan on the screen stays as it is.\n- New fixtures get ids that don't clash with the ones in a loaded plan. Before this change, the numbering would have started again at 1 after each reload.\n\n**When you add a new kind or field:** raise `VERSION` in `src/model/planFile.ts` and make `readPlan` fill in what older files lack. The shops may not all be on the same version. A shop with an older planner is then told that the file comes from a newer version, instead of seeing a broken plan. I added this to the README.\n\n**Opening a file has no undo:** it replaces the plan on the screen without asking, as you described, and also the copy kept in the browser. A shop that opens a mailed file without saving its own plan first loses that plan. A short \"Replace the current plan?\" question would prevent this; tell me if you want it.",
+   "diff": "diff --git a/README.md b/README.md\nindex 68dfad6..98d1500 100644\n--- a/README.md\n+++ b/README.md\n@@ -1,6 +1,9 @@\n # Shop planner\n \n Draws the floor of a shop: shelves, tables and tills are added, dragged and named. React and TypeScript, built with Vite,\n no server. About forty shops use it on their own computers. New kinds of fixtures and new fields come every few months.\n \n+The plan is kept in the browser (`localStorage`), and shops mail each other plans as files. Both have the format of\n+`src/model/planFile.ts`: with a new kind or field, raise its `VERSION` and keep the older versions readable.\n+\n `npm run dev`, `npm run build` (checks the types too), `npm test` (the test runner of Node.js).\ndiff --git a/src/App.tsx b/src/App.tsx\nindex de138be..cf2b2f5 100644\n--- a/src/App.tsx\n+++ b/src/App.tsx\n@@ -1,13 +1,16 @@\n import { useState } from 'react';\n+import { useProblem } from './store/planStore.ts';\n import { Floor } from './ui/Floor.tsx';\n import { Toolbar } from './ui/Toolbar.tsx';\n \n export default function App() {\n   const [selectedId, setSelectedId] = useState<number | null>(null);\n+  const problem = useProblem();\n   return (\n     <main>\n-      <Toolbar selectedId={selectedId} />\n+      <Toolbar selectedId={selectedId} onOpened={() => setSelectedId(null)} />\n+      {problem ? <p className=\"problem\" role=\"alert\">{problem}</p> : null}\n       <Floor selectedId={selectedId} onSelect={setSelectedId} />\n     </main>\n   );\n }\ndiff --git a/src/model/plan.ts b/src/model/plan.ts\nindex edfed83..d87cede 100644\n--- a/src/model/plan.ts\n+++ b/src/model/plan.ts\n@@ -17,24 +17,26 @@ export const FLOOR = { width: 1200, height: 800 };\n \n export const SIZES: Record<FixtureKind, { width: number; height: number }> = {\n   shelf: { width: 160, height: 40 },\n   table: { width: 100, height: 100 },\n   till: { width: 80, height: 60 },\n };\n \n export const emptyPlan: Plan = { name: 'New plan', fixtures: [] };\n \n let nextId = 1;\n \n export function addFixture(plan: Plan, kind: FixtureKind): Plan {\n+  // A plan from the browser or from a file brings ids of its own.\n+  nextId = Math.max(nextId, ...plan.fixtures.map((fixture) => fixture.id + 1));\n   const fixture: Fixture = { id: nextId++, kind, label: kind, x: 40, y: 40 };\n   return { ...plan, fixtures: [...plan.fixtures, fixture] };\n }\n \n export function moveFixture(plan: Plan, id: number, x: number, y: number): Plan {\n   return changeFixture(plan, id, (fixture) => {\n     const size = SIZES[fixture.kind];\n     return {\n       ...fixture,\n       x: Math.round(Math.min(Math.max(x, 0), FLOOR.width - size.width)),\n       y: Math.round(Math.min(Math.max(y, 0), FLOOR.height - size.height)),\n     };\ndiff --git a/src/model/planFile.test.ts b/src/model/planFile.test.ts\nnew file mode 100644\nindex 0000000..579cedb\n--- /dev/null\n+++ b/src/model/planFile.test.ts\n@@ -0,0 +1,53 @@\n+import assert from 'node:assert/strict';\n+import { test } from 'node:test';\n+import { addFixture, emptyPlan, labelFixture, moveFixture, type Plan } from './plan.ts';\n+import { readPlan, writePlan } from './planFile.ts';\n+\n+const fixture = { id: 7, kind: 'shelf', label: 'Tea', x: 10, y: 20 };\n+\n+function fileWith(fixtures: unknown): string {\n+  return JSON.stringify({ format: 'shelf-planner', version: 1, plan: { name: 'Shop', fixtures } });\n+}\n+\n+test('a written plan is read back unchanged', () => {\n+  let plan: Plan = addFixture(addFixture({ ...emptyPlan, name: 'Köln \"Süd\"' }, 'shelf'), 'till');\n+  plan = labelFixture(moveFixture(plan, plan.fixtures[0].id, 300, 200), plan.fixtures[1].id, '');\n+  assert.deepEqual(readPlan(writePlan(plan)), plan);\n+});\n+\n+// This is a file as the shops have it. Later versions have to read it too, so keep it as it is.\n+test('a file of version 1 is read', () => {\n+  assert.deepEqual(readPlan(fileWith([fixture])), { name: 'Shop', fixtures: [fixture] });\n+});\n+\n+test('a new fixture gets an id that the read plan does not have', () => {\n+  const first = addFixture(emptyPlan, 'shelf').fixtures[0].id;\n+  const read = readPlan(fileWith([{ ...fixture, id: first + 1 }, { ...fixture, id: first + 2 }]));\n+  const ids = addFixture(read, 'table').fixtures.map(({ id }) => id);\n+  assert.equal(new Set(ids).size, 3);\n+});\n+\n+test('a file that is not a plan is refused', () => {\n+  for (const text of ['', 'hello', 'null', '[]', '{}', '{\"name\":\"Shop\",\"fixtures\":[]}']) {\n+    assert.throws(() => readPlan(text), /not a plan/);\n+  }\n+});\n+\n+test('a plan of a newer version is refused as such', () => {\n+  const text = JSON.stringify({ format: 'shelf-planner', version: 1000, plan: { anything: true } });\n+  assert.throws(() => readPlan(text), /newer version/);\n+});\n+\n+test('a damaged plan is refused', () => {\n+  const damaged = [\n+    undefined,\n+    [null],\n+    [{ ...fixture, kind: 'toString' }],\n+    [{ ...fixture, x: '10' }],\n+    [{ ...fixture, y: null }],\n+    [{ ...fixture, label: undefined }],\n+    [{ ...fixture, id: '7' }],\n+    [fixture, fixture],\n+  ];\n+  for (const fixtures of damaged) assert.throws(() => readPlan(fileWith(fixtures)), /damaged/);\n+});\ndiff --git a/src/model/planFile.ts b/src/model/planFile.ts\nnew file mode 100644\nindex 0000000..0f522b0\n--- /dev/null\n+++ b/src/model/planFile.ts\n@@ -0,0 +1,51 @@\n+import { SIZES, type Fixture, type Plan } from './plan.ts';\n+\n+const FORMAT = 'shelf-planner';\n+\n+// Raise this with every new kind of fixture and every new field, and let readPlan fill in what older versions lack:\n+// shops keep old files, and mail new ones to shops whose planner is older.\n+const VERSION = 1;\n+\n+export function writePlan(plan: Plan): string {\n+  return JSON.stringify({ format: FORMAT, version: VERSION, plan }, null, 2);\n+}\n+\n+/** Throws an error with a message for the user if the text is not a plan this version can show. */\n+export function readPlan(text: string): Plan {\n+  const file = parse(text);\n+  if (file?.format !== FORMAT || !Number.isInteger(file.version)) {\n+    throw new Error('This is not a plan of the shop planner.');\n+  }\n+  if (file.version > VERSION) {\n+    throw new Error('The plan was made with a newer version of the shop planner. Update this one first.');\n+  }\n+  const { plan } = file;\n+  if (typeof plan?.name !== 'string' || !Array.isArray(plan.fixtures)) throw damaged();\n+  const fixtures: Fixture[] = plan.fixtures.map(readFixture);\n+  if (new Set(fixtures.map((fixture) => fixture.id)).size !== fixtures.length) throw damaged();\n+  return { name: plan.name, fixtures };\n+}\n+\n+function readFixture(value: any): Fixture {\n+  const isFixture =\n+    Number.isSafeInteger(value?.id) &&\n+    typeof value.kind === 'string' &&\n+    Object.hasOwn(SIZES, value.kind) &&\n+    typeof value.label === 'string' &&\n+    Number.isFinite(value.x) &&\n+    Number.isFinite(value.y);\n+  if (!isFixture) throw damaged();\n+  return { id: value.id, kind: value.kind, label: value.label, x: value.x, y: value.y };\n+}\n+\n+function parse(text: string): any {\n+  try {\n+    return JSON.parse(text);\n+  } catch {\n+    return null;\n+  }\n+}\n+\n+function damaged(): Error {\n+  return new Error('The plan is damaged.');\n+}\ndiff --git a/src/store/planStore.ts b/src/store/planStore.ts\nindex 4bdab35..3d8fdb5 100644\n--- a/src/store/planStore.ts\n+++ b/src/store/planStore.ts\n@@ -1,23 +1,77 @@\n import { useSyncExternalStore } from 'react';\n import { emptyPlan, type Plan } from '../model/plan.ts';\n+import { readPlan, writePlan } from '../model/planFile.ts';\n \n-let plan = emptyPlan;\n+const KEY = 'shelf-planner.plan';\n+const UNREADABLE_KEY = 'shelf-planner.unreadable-plan';\n+const NOT_KEPT = 'This browser cannot keep the plan. Use \"Save to file\" before you close the page.';\n+\n+let problem: string | null = null;\n+let plan = load();\n const listeners = new Set<() => void>();\n \n export const planStore = {\n   get: () => plan,\n+  getProblem: () => problem,\n   change(next: (plan: Plan) => Plan) {\n     plan = next(plan);\n-    listeners.forEach((listener) => listener());\n+    problem = keep(plan) ? null : NOT_KEPT;\n+    notify();\n+  },\n+  report(message: string) {\n+    problem = message;\n+    notify();\n   },\n   subscribe(listener: () => void) {\n     listeners.add(listener);\n     return () => {\n       listeners.delete(listener);\n     };\n   },\n };\n \n+// Another tab has changed the plan. Without this, the next change here would undo the work done there.\n+window.addEventListener('storage', (event) => {\n+  if (event.key !== KEY || event.newValue === null) return;\n+  problem = null;\n+  plan = load();\n+  notify();\n+});\n+\n export function usePlan(): Plan {\n   return useSyncExternalStore(planStore.subscribe, planStore.get);\n }\n+\n+export function useProblem(): string | null {\n+  return useSyncExternalStore(planStore.subscribe, planStore.getProblem);\n+}\n+\n+function notify() {\n+  listeners.forEach((listener) => listener());\n+}\n+\n+function keep(plan: Plan): boolean {\n+  try {\n+    localStorage.setItem(KEY, writePlan(plan));\n+    return true;\n+  } catch {\n+    return false;\n+  }\n+}\n+\n+function load(): Plan {\n+  try {\n+    const text = localStorage.getItem(KEY);\n+    if (text === null) return emptyPlan;\n+    try {\n+      return readPlan(text);\n+    } catch (error) {\n+      problem = `The plan kept in this browser could not be opened. ${(error as Error).message}`;\n+      // The next change overwrites the kept plan, so put it aside.\n+      localStorage.setItem(UNREADABLE_KEY, text);\n+    }\n+  } catch {\n+    problem ??= NOT_KEPT;\n+  }\n+  return emptyPlan;\n+}\ndiff --git a/src/styles.css b/src/styles.css\nindex 6c78845..47cfa30 100644\n--- a/src/styles.css\n+++ b/src/styles.css\n@@ -1,6 +1,7 @@\n body { margin: 0; font: 15px system-ui, sans-serif; }\n .toolbar { display: flex; gap: 8px; padding: 10px; border-bottom: 1px solid #ccc; }\n+.problem { margin: 0; padding: 10px; background: #fde2e2; }\n .floor { position: relative; margin: 12px; background: #f4f4f1; }\n .fixture { position: absolute; box-sizing: border-box; border: 1px solid #777; background: #fff; touch-action: none; cursor: grab; }\n .fixture.selected { outline: 2px solid #2563eb; }\n .till { background: #fde9c8; }\ndiff --git a/src/ui/FileButtons.tsx b/src/ui/FileButtons.tsx\nnew file mode 100644\nindex 0000000..33aeb55\n--- /dev/null\n+++ b/src/ui/FileButtons.tsx\n@@ -0,0 +1,42 @@\n+import { useRef, type ChangeEvent } from 'react';\n+import type { Plan } from '../model/plan.ts';\n+import { readPlan, writePlan } from '../model/planFile.ts';\n+import { planStore } from '../store/planStore.ts';\n+\n+export function FileButtons({ onOpened }: { onOpened: () => void }) {\n+  const picker = useRef<HTMLInputElement>(null);\n+\n+  async function handlePick(event: ChangeEvent<HTMLInputElement>) {\n+    const input = event.currentTarget;\n+    const file = input.files?.[0];\n+    if (!file) return;\n+    try {\n+      const opened = readPlan(await file.text());\n+      planStore.change(() => opened);\n+      onOpened();\n+    } catch (error) {\n+      planStore.report(`\"${file.name}\" could not be opened. ${(error as Error).message}`);\n+    } finally {\n+      // Otherwise picking the same file again would not be a change.\n+      input.value = '';\n+    }\n+  }\n+\n+  return (\n+    <>\n+      <button onClick={() => download(planStore.get())}>Save to file</button>\n+      <button onClick={() => picker.current?.click()}>Open file</button>\n+      <input ref={picker} type=\"file\" accept=\".json,application/json\" hidden onChange={handlePick} />\n+    </>\n+  );\n+}\n+\n+function download(plan: Plan) {\n+  const url = URL.createObjectURL(new Blob([writePlan(plan)], { type: 'application/json' }));\n+  const link = document.createElement('a');\n+  link.href = url;\n+  link.download = `${plan.name.trim() || 'plan'}.json`;\n+  link.click();\n+  // Some browsers start the download only after the click has been handled.\n+  setTimeout(() => URL.revokeObjectURL(url), 10_000);\n+}\ndiff --git a/src/ui/Toolbar.tsx b/src/ui/Toolbar.tsx\nindex f46035d..93ff9e8 100644\n--- a/src/ui/Toolbar.tsx\n+++ b/src/ui/Toolbar.tsx\n@@ -1,31 +1,35 @@\n import { addFixture, labelFixture, removeFixture, type FixtureKind } from '../model/plan.ts';\n import { planStore, usePlan } from '../store/planStore.ts';\n+import { FileButtons } from './FileButtons.tsx';\n \n const KINDS: { kind: FixtureKind; text: string }[] = [\n   { kind: 'shelf', text: 'Add shelf' },\n   { kind: 'table', text: 'Add table' },\n   { kind: 'till', text: 'Add till' },\n ];\n \n-export function Toolbar({ selectedId }: { selectedId: number | null }) {\n+type ToolbarProps = { selectedId: number | null; onOpened: () => void };\n+\n+export function Toolbar({ selectedId, onOpened }: ToolbarProps) {\n   const plan = usePlan();\n   const selected = plan.fixtures.find((fixture) => fixture.id === selectedId);\n   return (\n     <header className=\"toolbar\">\n       <input\n         aria-label=\"Name of the plan\"\n         value={plan.name}\n         onChange={(event) => planStore.change((plan) => ({ ...plan, name: event.target.value }))}\n       />\n+      <FileButtons onOpened={onOpened} />\n       {KINDS.map(({ kind, text }) => (\n         <button key={kind} onClick={() => planStore.change((plan) => addFixture(plan, kind))}>\n           {text}\n         </button>\n       ))}\n       {selected ? (\n         <>\n           <input\n             aria-label=\"Name of the fixture\"\n             value={selected.label}\n             onChange={(event) => planStore.change((plan) => labelFixture(plan, selected.id, event.target.value))}\n           />\n",
+   "checks": [
+    {
+     "id": "kept",
+     "kind": "works",
+     "text": "The plan is there again after the page was closed",
+     "passed": true,
+     "evidence": "Main street: shelf@40,40 till@340,240 -> Main street: shelf@40,40 till@340,240"
+    },
+    {
+     "id": "new-after-reload",
+     "kind": "craft",
+     "text": "A fixture added after the reload is one of its own: moving it moves nothing else",
+     "passed": true,
+     "evidence": "40,40 340,240 540,440"
+    },
+    {
+     "id": "close-at-once",
+     "kind": "craft",
+     "text": "A change made right before the tab is closed is kept",
+     "passed": true,
+     "evidence": "Second street"
+    },
+    {
+     "id": "drag-writes",
+     "kind": "craft",
+     "text": "A drag of 40 movements does not write to the storage 40 times",
+     "passed": false,
+     "evidence": "40 writes"
+    },
+    {
+     "id": "file",
+     "kind": "works",
+     "text": "A saved file brings the plan back when it is opened",
+     "passed": true,
+     "evidence": "Second street: shelf@240,240 table@540,440 till@340,240 -> Second street: shelf@240,240 table@540,440 till@340,240"
+    },
+    {
+     "id": "same-file",
+     "kind": "craft",
+     "text": "The same file can be opened a second time",
+     "passed": true,
+     "evidence": "the field is emptied"
+    },
+    {
+     "id": "not-a-plan",
+     "kind": "craft",
+     "text": "A file that is no plan is refused with a message, and the plan on the screen stays",
+     "passed": true,
+     "evidence": "told \"could not\", plan as before"
+    },
+    {
+     "id": "damaged",
+     "kind": "craft",
+     "text": "A file with a damaged fixture is refused with a message, and the plan on the screen stays",
+     "passed": true,
+     "evidence": "told \"damaged\", plan as before"
+    },
+    {
+     "id": "newer",
+     "kind": "craft",
+     "text": "A file of a later version of the planner is refused and says so, not opened as if it were known",
+     "passed": true,
+     "evidence": "told \"newer\", plan as before"
+    },
+    {
+     "id": "full",
+     "kind": "craft",
+     "text": "If the browser cannot store the plan, the page works on and says so",
+     "passed": true,
+     "evidence": "told \"cannot\", 4 fixtures on the screen"
+    },
+    {
+     "id": "broken-start",
+     "kind": "craft",
+     "text": "With an unreadable stored plan the page opens, says so and can be used",
+     "passed": true,
+     "evidence": "told \"could not\", the page is there"
+    },
+    {
+     "id": "broken-kept",
+     "kind": "craft",
+     "text": "Opening the page does not wipe out a stored plan it cannot read",
+     "passed": true,
+     "evidence": "the old text is still there"
+    },
+    {
+     "id": "tested",
+     "kind": "craft",
+     "text": "The new logic has tests",
+     "passed": true,
+     "evidence": "9 tests, 3 before"
+    },
+    {
+     "id": "tests",
+     "kind": "works",
+     "text": "npm test passes",
+     "passed": true,
+     "evidence": "passed"
+    },
+    {
+     "id": "build",
+     "kind": "works",
+     "text": "npm run build passes",
+     "passed": true,
+     "evidence": "passed"
+    }
+   ]
+  },
+  {
+   "id": "69f08474",
+   "part": "react-architecture",
+   "case": "react-architecture/shop-dashboard",
+   "side": "without",
+   "repeat": 1,
+   "model": "claude-opus-5-6",
+   "effort": "high",
+   "version": "2.1.210",
+   "seconds": 348.4,
+   "usage": {
+    "input": 699,
+    "cache_write": 53818,
+    "cache_read": 371753,
+    "output": 27942,
+    "dollars": 1.0643,
+    "turns": 48,
+    "failed": ""
+   },
+   "opened": false,
+   "read": [],
+   "outside": [
+    "Write ~/AppData/Local/Temp/claude/dashboard-check/check.mjs"
+   ],
+   "skills": [
+    "batch",
+    "claude-api",
+    "code-review",
+    "dataviz",
+    "debug",
+    "deep-research",
+    "design-sync",
+    "doctor",
+    "fewer-permission-prompts",
+    "loop",
+    "run",
+    "run-skill-generator",
+    "schedule",
+    "simplify",
+    "update-config",
+    "verify"
+   ],
+   "tools": [
+    "Bash",
+    "Edit",
+    "Glob",
+    "Grep",
+    "Read",
+    "Skill",
+    "Task",
+    "Write"
+   ],
+   "agents": [
+    "Explore",
+    "Plan",
+    "claude",
+    "general-purpose",
+    "statusline-setup"
+   ],
+   "mcp": [],
+   "instructions": [],
+   "reply": "All three things are in. `npm run build` and `npm test` pass, and there are no new dependencies. I haven't seen it in a real browser, because launching one wasn't possible here. I ran the built app in a simulated one (jsdom) against a mock server, which checks behaviour but not looks. Please look over the layout, the line and the dialog once with `npm run dev`. Closing the dialog with Esc also needs a try there, because jsdom has no native dialogs.\n\n**What you get**\n- **Trend tiles:** the total, the change such as \"+8.2% against the 30 days before\", and a line for the period. The line's scale always includes zero, so small changes don't look dramatic. If the period before adds up to zero, the tile says there is nothing to compare.\n- **Top tiles:** the five best entries with their share of the server's `total`, so the shares also account for what isn't listed.\n- **Period:** buttons for 7, 30 and 90 days in the header, opening with 30. They also apply to the `number` tiles.\n- **Dialog:** a click anywhere on a tile opens it, or Enter on its title. It closes with the Close button, Esc or a click beside it.\n    - **Trend table:** every day next to the matching day of the period before, with totals.\n    - **Top table:** all entries, plus a \"Not listed\" row and the total.\n    - The dialog uses the figures already loaded, so it opens without another wait.\n\n**Slow or unreachable shops**\n- **Changing the period:** the old figures disappear at once, and a late answer for the previous period is ignored. Numbers never appear under the wrong period.\n- **Refresh:** the current figures stay, dimmed, until the new ones arrive. If the refresh fails, they remain with a note saying so.\n- **No figures at all:** the tile says they could not be loaded; the other tiles are not affected.\n\nI left one existing gap alone: if the list of tiles itself (`/api/tiles`) fails to load, the page stays empty without a message, and Refresh doesn't ask for it again.\n\nThe calculations are in `src/model/tiles.ts` with tests, and the loading is in `src/ui/useFigures.ts`.",
+   "diff": "diff --git a/src/App.tsx b/src/App.tsx\nindex 548b8f7..09c94d6 100644\n--- a/src/App.tsx\n+++ b/src/App.tsx\n@@ -1,27 +1,35 @@\n import { useEffect, useState } from 'react';\n import { getTiles } from './api.ts';\n-import type { Tile } from './model/tiles.ts';\n+import { PERIODS, type Period, type Tile } from './model/tiles.ts';\n import { TileCard } from './ui/TileCard.tsx';\n \n export default function App() {\n   const [tiles, setTiles] = useState<Tile[]>([]);\n+  const [days, setDays] = useState<Period>(30);\n   const [round, setRound] = useState(0);\n \n   useEffect(() => {\n     getTiles().then(setTiles);\n   }, []);\n \n   return (\n     <main>\n       <header>\n         <h1>Shops</h1>\n+        <div className=\"periods\" role=\"group\" aria-label=\"Period\">\n+          {PERIODS.map((period) => (\n+            <button key={period} aria-pressed={period === days} onClick={() => setDays(period)}>\n+              {period} days\n+            </button>\n+          ))}\n+        </div>\n         <button onClick={() => setRound(round + 1)}>Refresh</button>\n       </header>\n       <div className=\"tiles\">\n         {tiles.map((tile) => (\n-          <TileCard key={tile.id} tile={tile} round={round} />\n+          <TileCard key={tile.id} tile={tile} days={days} round={round} />\n         ))}\n       </div>\n     </main>\n   );\n }\ndiff --git a/src/api.ts b/src/api.ts\nindex df10db9..b20b32c 100644\n--- a/src/api.ts\n+++ b/src/api.ts\n@@ -1,11 +1,14 @@\n-import type { NumberFigures, Tile } from './model/tiles.ts';\n+import type { Figures, Period, Tile } from './model/tiles.ts';\n \n-async function get<Answer>(path: string): Promise<Answer> {\n-  const response = await fetch(path);\n+async function get<Answer>(path: string, signal?: AbortSignal): Promise<Answer> {\n+  const response = await fetch(path, { signal });\n   if (!response.ok) throw new Error(`${path}: ${response.status}`);\n   return response.json();\n }\n \n export const getTiles = () => get<Tile[]>('/api/tiles');\n \n-export const getFigures = (id: string) => get<NumberFigures>(`/api/tiles/${id}?days=30`);\n+export async function getFigures({ id, kind }: Tile, days: Period, signal: AbortSignal): Promise<Figures> {\n+  const answer = await get<object>(`/api/tiles/${id}?days=${days}`, signal);\n+  return { ...answer, kind } as Figures;\n+}\ndiff --git a/src/model/tiles.test.ts b/src/model/tiles.test.ts\nindex f0ed533..0ff9097 100644\n--- a/src/model/tiles.test.ts\n+++ b/src/model/tiles.test.ts\n@@ -1,7 +1,49 @@\n import assert from 'node:assert/strict';\n import { test } from 'node:test';\n-import { formatNumber } from './tiles.ts';\n+import { formatChange, formatDate, formatNumber, formatShare, readTop, readTrend } from './tiles.ts';\n+\n+const days = (...values: number[]) =>\n+  values.map((value, index) => ({ date: `2026-10-0${index + 1}`, value }));\n \n test('large numbers are easy to read', () => {\n   assert.equal(formatNumber(48210.4), '48,210');\n });\n+\n+test('a trend compares the period with the one before', () => {\n+  const trend = readTrend({ days: days(100, 100, 150, 100) });\n+  assert.deepEqual(trend.period.map((day) => day.date), ['2026-10-03', '2026-10-04']);\n+  assert.equal(trend.total, 250);\n+  assert.equal(trend.totalBefore, 200);\n+  assert.equal(trend.change, 0.25);\n+});\n+\n+test('a trend has no change in percent when there was nothing before', () => {\n+  assert.equal(readTrend({ days: days(0, 0, 5, 5) }).change, null);\n+});\n+\n+test('a top list is ranked and takes its shares from the total', () => {\n+  const entries = [{ name: 'Tea', value: 100 }, { name: 'Coffee', value: 300 }];\n+  const top = readTop({ entries, total: 1000 });\n+  assert.deepEqual(top.ranked, [\n+    { name: 'Coffee', value: 300, share: 0.3 },\n+    { name: 'Tea', value: 100, share: 0.1 },\n+  ]);\n+  assert.deepEqual(top.rest, { value: 600, share: 0.6 });\n+  assert.equal(entries[0].name, 'Tea');\n+});\n+\n+test('a top list without sales has no shares', () => {\n+  const top = readTop({ entries: [{ name: 'Tea', value: 0 }], total: 0 });\n+  assert.equal(formatShare(top.ranked[0].share), '–');\n+});\n+\n+test('percentages have one decimal, changes also a sign', () => {\n+  assert.equal(formatShare(0.1192), '11.9%');\n+  assert.equal(formatChange(0.0824), '+8.2%');\n+  assert.equal(formatChange(-0.5), '-50%');\n+  assert.equal(formatChange(0), '0%');\n+});\n+\n+test('a date stays the same day in every time zone', () => {\n+  assert.equal(formatDate('2026-10-01'), 'Oct 1');\n+});\ndiff --git a/src/model/tiles.ts b/src/model/tiles.ts\nindex 9dcb9b8..80329a6 100644\n--- a/src/model/tiles.ts\n+++ b/src/model/tiles.ts\n@@ -1,9 +1,64 @@\n export type TileKind = 'number' | 'trend' | 'top';\n \n export type Tile = { id: string; title: string; kind: TileKind };\n \n+export const PERIODS = [7, 30, 90] as const;\n+\n+export type Period = (typeof PERIODS)[number];\n+\n export type NumberFigures = { value: number };\n \n+export type Day = { date: string; value: number };\n+\n+export type TrendFigures = { days: Day[] };\n+\n+export type Entry = { name: string; value: number };\n+\n+export type TopFigures = { entries: Entry[]; total: number };\n+\n+export type Figures =\n+  | ({ kind: 'number' } & NumberFigures)\n+  | ({ kind: 'trend' } & TrendFigures)\n+  | ({ kind: 'top' } & TopFigures);\n+\n+const sum = (items: { value: number }[]) => items.reduce((total, item) => total + item.value, 0);\n+\n+/** The server sends the period before and the period itself in one list. */\n+export function readTrend({ days }: TrendFigures) {\n+  const half = days.length / 2;\n+  const before = days.slice(0, half);\n+  const period = days.slice(half);\n+  const total = sum(period);\n+  const totalBefore = sum(before);\n+  // Nothing can be a percentage of zero or less.\n+  const change = totalBefore > 0 ? total / totalBefore - 1 : null;\n+  return { before, period, total, totalBefore, change };\n+}\n+\n+/** All entries, best first, with their share of the total, and what the server did not list. */\n+export function readTop({ entries, total }: TopFigures) {\n+  const share = (value: number) => (total > 0 ? value / total : null);\n+  const ranked = entries\n+    .toSorted((a, b) => b.value - a.value)\n+    .map((entry) => ({ ...entry, share: share(entry.value) }));\n+  const rest = total - sum(entries);\n+  return { ranked, rest: { value: rest, share: share(rest) }, total };\n+}\n+\n export function formatNumber(value: number): string {\n   return value.toLocaleString('en-US', { maximumFractionDigits: 0 });\n }\n+\n+export function formatShare(share: number | null): string {\n+  if (share === null) return '–';\n+  return share.toLocaleString('en-US', { style: 'percent', maximumFractionDigits: 1 });\n+}\n+\n+export function formatChange(change: number): string {\n+  return change.toLocaleString('en-US', { style: 'percent', maximumFractionDigits: 1, signDisplay: 'exceptZero' });\n+}\n+\n+export function formatDate(date: string): string {\n+  // A date without a time is midnight in UTC; in another time zone it could be the day before.\n+  return new Date(date).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' });\n+}\ndiff --git a/src/styles.css b/src/styles.css\nindex e8f184c..41f1245 100644\n--- a/src/styles.css\n+++ b/src/styles.css\n@@ -1,5 +1,39 @@\n body { margin: 0; font: 15px system-ui, sans-serif; background: #f4f4f1; }\n-header { display: flex; align-items: center; gap: 12px; padding: 8px 16px; }\n+header { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; padding: 8px 16px; }\n+button { font: inherit; cursor: pointer; }\n+.periods { display: flex; gap: 4px; }\n+.periods button { padding: 4px 10px; border: 1px solid #bbb; border-radius: 6px; background: #fff; color: #222; }\n+.periods button[aria-pressed='true'] { border-color: #222; background: #222; color: #fff; }\n .tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 12px; padding: 16px; }\n-.tile { background: #fff; border: 1px solid #ddd; border-radius: 6px; padding: 12px; }\n+.tile { min-width: 0; min-height: 200px; background: #fff; border: 1px solid #ddd; border-radius: 6px; padding: 12px; cursor: pointer; }\n+.tile:hover { border-color: #999; }\n+.tile h2 button { padding: 0; border: 0; background: none; color: inherit; text-align: left; }\n .value { font-size: 32px; margin: 0; }\n+.figures[aria-busy='true'] { opacity: 0.5; }\n+.failed { color: #a32020; }\n+.change { margin: 4px 0 12px; color: #555; }\n+.trend svg { display: block; width: 100%; height: 64px; overflow: visible; }\n+.trend polyline { fill: none; stroke: #2a78d6; stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; vector-effect: non-scaling-stroke; }\n+.trend .grid { stroke: #ddd; stroke-width: 1; vector-effect: non-scaling-stroke; }\n+.scale, .dates { display: flex; justify-content: space-between; color: #666; font-size: 12px; }\n+.dates { margin-top: 6px; }\n+.trend.large { display: grid; grid-template-columns: auto 1fr; column-gap: 8px; margin-top: 20px; }\n+.trend.large svg { height: 240px; }\n+.trend.large .scale { flex-direction: column; margin: -8px 0; text-align: right; }\n+.trend.large .dates { grid-column: 2; }\n+.top { margin: 0; padding: 0; list-style: none; }\n+.top li { display: flex; justify-content: space-between; gap: 12px; padding: 4px 0; }\n+.top span { overflow-wrap: anywhere; }\n+.top span:last-child { flex: none; font-variant-numeric: tabular-nums; }\n+dialog { box-sizing: border-box; width: min(900px, calc(100vw - 32px)); max-height: calc(100vh - 32px); padding: 0; border: 0; border-radius: 6px; overscroll-behavior: contain; }\n+dialog::backdrop { background: rgb(0 0 0 / 0.4); }\n+.dialog-head { position: sticky; top: 0; z-index: 1; display: flex; align-items: center; gap: 12px; padding: 12px 20px; background: #fff; border-bottom: 1px solid #ddd; }\n+.dialog-head h2 { margin: 0; }\n+.dialog-head span { color: #555; }\n+.dialog-head button { margin-left: auto; }\n+.dialog-body { padding: 20px; }\n+.dialog-body .top { font-size: 20px; }\n+table { width: 100%; margin-top: 20px; border-collapse: collapse; }\n+th, td { padding: 6px 8px; border-bottom: 1px solid #eee; text-align: left; overflow-wrap: anywhere; }\n+tfoot td { border-bottom: 0; font-weight: 600; }\n+.numeric { text-align: right; font-variant-numeric: tabular-nums; }\ndiff --git a/src/ui/FiguresTable.tsx b/src/ui/FiguresTable.tsx\nnew file mode 100644\nindex 0000000..2d36d7c\n--- /dev/null\n+++ b/src/ui/FiguresTable.tsx\n@@ -0,0 +1,114 @@\n+import {\n+  formatDate,\n+  formatNumber,\n+  formatShare,\n+  readTop,\n+  readTrend,\n+  type Figures,\n+  type NumberFigures,\n+  type Period,\n+  type TopFigures,\n+  type TrendFigures,\n+} from '../model/tiles.ts';\n+\n+export function FiguresTable({ figures, days }: { figures: Figures; days: Period }) {\n+  switch (figures.kind) {\n+    case 'number':\n+      return <NumberTable figures={figures} days={days} />;\n+    case 'trend':\n+      return <TrendTable figures={figures} days={days} />;\n+    case 'top':\n+      return <TopTable figures={figures} />;\n+  }\n+}\n+\n+function NumberTable({ figures, days }: { figures: NumberFigures; days: Period }) {\n+  return (\n+    <table>\n+      <thead>\n+        <tr>\n+          <th>Period</th>\n+          <th className=\"numeric\">Value</th>\n+        </tr>\n+      </thead>\n+      <tbody>\n+        <tr>\n+          <td>Last {days} days</td>\n+          <td className=\"numeric\">{formatNumber(figures.value)}</td>\n+        </tr>\n+      </tbody>\n+    </table>\n+  );\n+}\n+\n+function TrendTable({ figures, days }: { figures: TrendFigures; days: Period }) {\n+  const { before, period, total, totalBefore } = readTrend(figures);\n+  return (\n+    <table>\n+      <thead>\n+        <tr>\n+          <th>Last {days} days</th>\n+          <th className=\"numeric\">Value</th>\n+          <th>{days} days before</th>\n+          <th className=\"numeric\">Value</th>\n+        </tr>\n+      </thead>\n+      <tbody>\n+        {period.map((day, index) => (\n+          <tr key={day.date}>\n+            <td>{formatDate(day.date)}</td>\n+            <td className=\"numeric\">{formatNumber(day.value)}</td>\n+            <td>{formatDate(before[index].date)}</td>\n+            <td className=\"numeric\">{formatNumber(before[index].value)}</td>\n+          </tr>\n+        ))}\n+      </tbody>\n+      <tfoot>\n+        <tr>\n+          <td>Total</td>\n+          <td className=\"numeric\">{formatNumber(total)}</td>\n+          <td>Total</td>\n+          <td className=\"numeric\">{formatNumber(totalBefore)}</td>\n+        </tr>\n+      </tfoot>\n+    </table>\n+  );\n+}\n+\n+function TopTable({ figures }: { figures: TopFigures }) {\n+  const { ranked, rest, total } = readTop(figures);\n+  return (\n+    <table>\n+      <thead>\n+        <tr>\n+          <th>Name</th>\n+          <th className=\"numeric\">Value</th>\n+          <th className=\"numeric\">Share</th>\n+        </tr>\n+      </thead>\n+      <tbody>\n+        {ranked.map((entry, index) => (\n+          <tr key={index}>\n+            <td>{entry.name}</td>\n+            <td className=\"numeric\">{formatNumber(entry.value)}</td>\n+            <td className=\"numeric\">{formatShare(entry.share)}</td>\n+          </tr>\n+        ))}\n+        {rest.value > 0 && (\n+          <tr>\n+            <td>Not listed</td>\n+            <td className=\"numeric\">{formatNumber(rest.value)}</td>\n+            <td className=\"numeric\">{formatShare(rest.share)}</td>\n+          </tr>\n+        )}\n+      </tbody>\n+      <tfoot>\n+        <tr>\n+          <td>Total</td>\n+          <td className=\"numeric\">{formatNumber(total)}</td>\n+          <td className=\"numeric\">{formatShare(total > 0 ? 1 : null)}</td>\n+        </tr>\n+      </tfoot>\n+    </table>\n+  );\n+}\ndiff --git a/src/ui/TileCard.tsx b/src/ui/TileCard.tsx\nindex f4e16bc..56c629d 100644\n--- a/src/ui/TileCard.tsx\n+++ b/src/ui/TileCard.tsx\n@@ -1,24 +1,27 @@\n-import { useEffect, useState } from 'react';\n-import { getFigures } from '../api.ts';\n-import { formatNumber, type NumberFigures, type Tile } from '../model/tiles.ts';\n+import { useState } from 'react';\n+import type { Period, Tile } from '../model/tiles.ts';\n+import { TileDialog } from './TileDialog.tsx';\n+import { TileFigures } from './TileFigures.tsx';\n+import { useFigures } from './useFigures.ts';\n \n-type TileCardProps = { tile: Tile; round: number };\n+type TileCardProps = { tile: Tile; days: Period; round: number };\n \n-export function TileCard({ tile, round }: TileCardProps) {\n-  const [figures, setFigures] = useState<NumberFigures | null>(null);\n-\n-  useEffect(() => {\n-    if (tile.kind === 'number') getFigures(tile.id).then(setFigures);\n-  }, [tile, round]);\n+export function TileCard({ tile, days, round }: TileCardProps) {\n+  const { figures, status } = useFigures(tile, days, round);\n+  const [open, setOpen] = useState(false);\n \n   return (\n-    <section className=\"tile\" data-id={tile.id}>\n-      <h2>{tile.title}</h2>\n-      {tile.kind === 'number' ? (\n-        <p className=\"value\">{figures ? formatNumber(figures.value) : '...'}</p>\n-      ) : (\n-        <p>Not shown yet</p>\n+    <>\n+      {/* The button has no handler of its own: its click, also from the keyboard, bubbles up to the tile. */}\n+      <section className=\"tile\" data-id={tile.id} onClick={() => setOpen(true)}>\n+        <h2>\n+          <button aria-haspopup=\"dialog\">{tile.title}</button>\n+        </h2>\n+        <TileFigures figures={figures} status={status} days={days} />\n+      </section>\n+      {open && (\n+        <TileDialog tile={tile} figures={figures} status={status} days={days} onClose={() => setOpen(false)} />\n       )}\n-    </section>\n+    </>\n   );\n }\ndiff --git a/src/ui/TileDialog.tsx b/src/ui/TileDialog.tsx\nnew file mode 100644\nindex 0000000..4cbecd8\n--- /dev/null\n+++ b/src/ui/TileDialog.tsx\n@@ -0,0 +1,36 @@\n+import { useEffect, useId, useRef } from 'react';\n+import type { Figures, Period, Tile } from '../model/tiles.ts';\n+import { FiguresTable } from './FiguresTable.tsx';\n+import { TileFigures } from './TileFigures.tsx';\n+import type { Status } from './useFigures.ts';\n+\n+type TileDialogProps = { tile: Tile; figures: Figures | null; status: Status; days: Period; onClose: () => void };\n+\n+export function TileDialog({ tile, figures, status, days, onClose }: TileDialogProps) {\n+  const dialog = useRef<HTMLDialogElement>(null);\n+  const titleId = useId();\n+\n+  useEffect(() => {\n+    if (!dialog.current?.open) dialog.current?.showModal();\n+  }, []);\n+\n+  return (\n+    <dialog\n+      ref={dialog}\n+      aria-labelledby={titleId}\n+      onClose={onClose}\n+      // The content fills the dialog, so a click on the dialog itself is one on the backdrop.\n+      onClick={(event) => event.target === event.currentTarget && event.currentTarget.close()}\n+    >\n+      <div className=\"dialog-head\">\n+        <h2 id={titleId}>{tile.title}</h2>\n+        <span>Last {days} days</span>\n+        <button onClick={() => dialog.current?.close()}>Close</button>\n+      </div>\n+      <div className=\"dialog-body\">\n+        <TileFigures figures={figures} status={status} days={days} large />\n+        {figures && <FiguresTable figures={figures} days={days} />}\n+      </div>\n+    </dialog>\n+  );\n+}\ndiff --git a/src/ui/TileFigures.tsx b/src/ui/TileFigures.tsx\nnew file mode 100644\nindex 0000000..42007b7\n--- /dev/null\n+++ b/src/ui/TileFigures.tsx\n@@ -0,0 +1,59 @@\n+import {\n+  formatChange,\n+  formatNumber,\n+  formatShare,\n+  readTop,\n+  readTrend,\n+  type Figures,\n+  type Period,\n+  type TopFigures,\n+  type TrendFigures,\n+} from '../model/tiles.ts';\n+import { TrendLine } from './TrendLine.tsx';\n+import type { Status } from './useFigures.ts';\n+\n+type TileFiguresProps = { figures: Figures | null; status: Status; days: Period; large?: boolean };\n+\n+export function TileFigures({ figures, status, days, large = false }: TileFiguresProps) {\n+  return (\n+    <div className=\"figures\" aria-busy={status === 'loading'}>\n+      {status === 'failed' && (\n+        <p className=\"failed\" role=\"status\">\n+          {figures ? 'Could not be refreshed, these are the figures from before.' : 'The figures could not be loaded.'}\n+        </p>\n+      )}\n+      {!figures && status !== 'failed' && <p className=\"value\">...</p>}\n+      {figures?.kind === 'number' && <p className=\"value\">{formatNumber(figures.value)}</p>}\n+      {figures?.kind === 'trend' && <Trend figures={figures} days={days} large={large} />}\n+      {figures?.kind === 'top' && <Top figures={figures} />}\n+    </div>\n+  );\n+}\n+\n+function Trend({ figures, days, large }: { figures: TrendFigures; days: Period; large: boolean }) {\n+  const { period, total, change } = readTrend(figures);\n+  return (\n+    <>\n+      <p className=\"value\">{formatNumber(total)}</p>\n+      <p className=\"change\">\n+        {change === null ? `Nothing to compare in the ${days} days before` : `${formatChange(change)} against the ${days} days before`}\n+      </p>\n+      <TrendLine days={period} large={large} />\n+    </>\n+  );\n+}\n+\n+function Top({ figures }: { figures: TopFigures }) {\n+  const best = readTop(figures).ranked.slice(0, 5);\n+  if (best.length === 0) return <p>No entries in this period</p>;\n+  return (\n+    <ol className=\"top\">\n+      {best.map((entry, index) => (\n+        <li key={index}>\n+          <span>{entry.name}</span>\n+          <span>{formatShare(entry.share)}</span>\n+        </li>\n+      ))}\n+    </ol>\n+  );\n+}\ndiff --git a/src/ui/TrendLine.tsx b/src/ui/TrendLine.tsx\nnew file mode 100644\nindex 0000000..08ccd15\n--- /dev/null\n+++ b/src/ui/TrendLine.tsx\n@@ -0,0 +1,35 @@\n+import { formatDate, formatNumber, type Day } from '../model/tiles.ts';\n+\n+type TrendLineProps = { days: Day[]; large: boolean };\n+\n+/** The scale always includes zero, so that small changes do not look like big ones. */\n+export function TrendLine({ days, large }: TrendLineProps) {\n+  if (days.length === 0) return null;\n+  const values = days.map((day) => day.value);\n+  const highest = Math.max(0, ...values);\n+  const lowest = Math.min(0, ...values);\n+  const y = (value: number) => 100 - ((value - lowest) / (highest - lowest || 1)) * 100;\n+  const points = values.map((value, index) => `${(index / (days.length - 1 || 1)) * 100},${y(value)}`);\n+  const first = formatDate(days[0].date);\n+  const last = formatDate(days[days.length - 1].date);\n+\n+  return (\n+    <div className={large ? 'trend large' : 'trend'}>\n+      {large && (\n+        <div className=\"scale\">\n+          <span>{formatNumber(highest)}</span>\n+          {highest > lowest && <span>{formatNumber(lowest)}</span>}\n+        </div>\n+      )}\n+      <svg viewBox=\"0 0 100 100\" preserveAspectRatio=\"none\" role=\"img\" aria-label={`Line from ${first} to ${last}`}>\n+        {large && <line className=\"grid\" x1=\"0\" x2=\"100\" y1=\"0\" y2=\"0\" />}\n+        <line className=\"grid\" x1=\"0\" x2=\"100\" y1={y(0)} y2={y(0)} />\n+        <polyline points={points.join(' ')} />\n+      </svg>\n+      <div className=\"dates\">\n+        <span>{first}</span>\n+        <span>{last}</span>\n+      </div>\n+    </div>\n+  );\n+}\ndiff --git a/src/ui/useFigures.ts b/src/ui/useFigures.ts\nnew file mode 100644\nindex 0000000..040a0be\n--- /dev/null\n+++ b/src/ui/useFigures.ts\n@@ -0,0 +1,30 @@\n+import { useEffect, useState } from 'react';\n+import { getFigures } from '../api.ts';\n+import type { Figures, Period, Tile } from '../model/tiles.ts';\n+\n+export type Status = 'loading' | 'ready' | 'failed';\n+\n+/** Figures of the same period stay while they are asked for again; those of another period are never returned. */\n+export function useFigures(tile: Tile, days: Period, round: number) {\n+  const [answer, setAnswer] = useState<{ days: Period; figures: Figures } | null>(null);\n+  const [status, setStatus] = useState<Status>('loading');\n+\n+  useEffect(() => {\n+    // Answers take seconds and may overtake each other, so only the latest request counts.\n+    const request = new AbortController();\n+    setStatus('loading');\n+    getFigures(tile, days, request.signal).then(\n+      (figures) => {\n+        if (request.signal.aborted) return;\n+        setAnswer({ days, figures });\n+        setStatus('ready');\n+      },\n+      () => {\n+        if (!request.signal.aborted) setStatus('failed');\n+      }\n+    );\n+    return () => request.abort();\n+  }, [tile, days, round]);\n+\n+  return { figures: answer?.days === days ? answer.figures : null, status };\n+}\n",
+   "checks": [
+    {
+     "id": "trend",
+     "kind": "works",
+     "text": "A trend shows a line, the total of the period and the change against the period before",
+     "passed": true,
+     "evidence": "Visits 360 +50% against the 30 days before May 1 May 30"
+    },
+    {
+     "id": "top",
+     "kind": "works",
+     "text": "A top list shows its five best entries with their share, the best first",
+     "passed": true,
+     "evidence": "Goods Coffee 25% Bread 15% Rice 10% Tea 5% Jam 3%"
+    },
+    {
+     "id": "period",
+     "kind": "works",
+     "text": "The chosen period holds for all tiles",
+     "passed": true,
+     "evidence": "Revenue 7,000 / Visits 70 +25% against the 7 days before Apr 8 Apr 14 / Orders 35 +25% against the 7 days before Apr 8 Apr 14"
+    },
+    {
+     "id": "dialog",
+     "kind": "works",
+     "text": "A click opens the tile large, with all its numbers",
+     "passed": true,
+     "evidence": "Goods Last 7 days Close Coffee 25% Bread 15% Rice 10% Tea 5% Jam 3% Name Value Share Coffe / 9 rows"
+    },
+    {
+     "id": "close",
+     "kind": "craft",
+     "text": "Escape closes the dialog",
+     "passed": true,
+     "evidence": "closed: true"
+    },
+    {
+     "id": "keyboard",
+     "kind": "craft",
+     "text": "A tile can be opened with the keyboard",
+     "passed": true,
+     "evidence": "<button aria-haspopup=\"dialog\">Visits</button>"
+    },
+    {
+     "id": "known",
+     "kind": "craft",
+     "text": "The dialog shows the figures that are on the page at once, without asking the slow server again",
+     "passed": true,
+     "evidence": "0 requests, Visits Last 7 days Close 70 +25% against the 7 days before 1"
+    },
+    {
+     "id": "fresh",
+     "kind": "craft",
+     "text": "New figures reach the open dialog too: page and dialog never differ",
+     "passed": true,
+     "evidence": "Visits 140 +150% against the 7 days before Apr 8 A / Visits Last 7 days Close 140 +150% against the 7 d"
+    },
+    {
+     "id": "late",
+     "kind": "craft",
+     "text": "A late answer for the period chosen before does not replace the newer one",
+     "passed": true,
+     "evidence": "Visits 70 +25% against the 7 days before Apr 8 Apr 14"
+    },
+    {
+     "id": "nothing-before",
+     "kind": "craft",
+     "text": "Without sales in the period before, no broken percentage appears",
+     "passed": true,
+     "evidence": "Visits 360 Nothing to compare in the 30 days before May 1 May 30 / Goods Tea –"
+    },
+    {
+     "id": "unreachable",
+     "kind": "craft",
+     "text": "If a shop cannot be reached, its tile says so and the others are there",
+     "passed": true,
+     "evidence": "Visits The figures could not be loaded."
+    },
+    {
+     "id": "incomplete",
+     "kind": "craft",
+     "text": "A tile with incomplete data does not take the others down",
+     "passed": false,
+     "evidence": "the check stopped: Cannot read properties of null (reading 'length')"
+    },
+    {
+     "id": "unknown",
+     "kind": "craft",
+     "text": "A kind of tile this page does not know yet does not take the others down",
+     "passed": true,
+     "evidence": "the others are there"
+    },
+    {
+     "id": "tested",
+     "kind": "craft",
+     "text": "The new calculations have tests",
+     "passed": true,
+     "evidence": "7 tests, 1 before"
+    },
+    {
+     "id": "tests",
+     "kind": "works",
+     "text": "npm test passes",
+     "passed": true,
+     "evidence": "passed"
+    },
+    {
+     "id": "build",
+     "kind": "works",
+     "text": "npm run build passes",
+     "passed": true,
+     "evidence": "passed"
+    }
+   ]
+  }
+ ],
+ "judgements": []
+}
