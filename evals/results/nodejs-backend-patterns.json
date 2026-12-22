@@ -1,0 +1,304 @@
+{
+ "runs": [
+  {
+   "id": "b32d6bbe",
+   "part": "nodejs-backend-patterns",
+   "case": "nodejs-backend-patterns/printer-dashboard",
+   "side": "without",
+   "repeat": 1,
+   "model": "claude-opus-5-6",
+   "effort": "high",
+   "version": "2.1.210",
+   "seconds": 497.0,
+   "usage": {
+    "input": 667,
+    "cache_write": 22881,
+    "cache_read": 129540,
+    "output": 14499,
+    "dollars": 0.4995,
+    "turns": 20,
+    "failed": ""
+   },
+   "opened": false,
+   "read": [],
+   "outside": [],
+   "skills": [
+    "batch",
+    "claude-api",
+    "code-review",
+    "dataviz",
+    "debug",
+    "deep-research",
+    "design-sync",
+    "doctor",
+    "fewer-permission-prompts",
+    "loop",
+    "run",
+    "run-skill-generator",
+    "schedule",
+    "simplify",
+    "update-config",
+    "verify"
+   ],
+   "tools": [
+    "Bash",
+    "Edit",
+    "Glob",
+    "Grep",
+    "Read",
+    "Skill",
+    "Task",
+    "Write"
+   ],
+   "agents": [
+    "Explore",
+    "Plan",
+    "claude",
+    "general-purpose",
+    "statusline-setup"
+   ],
+   "mcp": [],
+   "instructions": [],
+   "reply": "Both endpoints are in and described in the README, with no new dependencies. I ran the server for about four minutes against a fake print server, with 40 clients asking at once every 5 seconds. That run covered slow answers, hangs, errors and a restart. The print server never had more than one question open. The state was at most about 22 seconds old whenever `problem` was `null`. I removed the test script afterwards.\n\n**`GET /api/printers`** (`src/printers.js`)\n- All browsers get the same last known state. If the last attempt is more than 10 seconds old, one refresh starts in the background.\n- After 30 seconds with nobody asking, such as first thing in the morning, the request waits for the new state instead of showing the old one as current.\n- If the print server fails or takes longer than 15 seconds, `problem` is set and the old state stays. The next try comes at least 10 seconds later.\n- If our server has just started and the print server hasn't answered yet, `printers` is `[]` and `updatedAt` is `null`. The docs don't cover this case, so the page needs to handle it.\n\n**`PUT /api/printers/:id/note`** (`src/notes.js`)\n- Two notes saved at the same moment don't overwrite each other, and a crash during saving doesn't damage `notes.json`.\n- Unknown printers get a 404, invalid requests a 400, and requests over 10 kB a 413.\n\n**Good to know**\n- **After a timeout:** we close the connection, but the print server might still be working on that question when we ask again 10 seconds later. We can't see that from our side. If its admin knows it can take longer than 15 seconds, adjust `TIMEOUT` in `src/printers.js`.\n- **One process only:** run a single copy of this server. A second one would send its own questions to the print server and overwrite notes.\n- **Notes in git:** `data/notes.json` is tracked, so saved notes will show up as changes in the checkout. Set `DATA_DIR` to a folder outside it if you don't want that.\n\nNothing is committed yet.",
+   "diff": "diff --git a/README.md b/README.md\nindex bff6594..62aa5c3 100644\n--- a/README.md\n+++ b/README.md\n@@ -1,5 +1,45 @@\n # Office server\n \n     npm start\n \n-Answers on `PORT` (3000). `GET /api/health` answers `{ \"ok\": true }`.\n+| Variable           | Default | Meaning                                                                  |\n+| ------------------ | ------- | ------------------------------------------------------------------------ |\n+| `PORT`             | 3000    | Where this server answers                                                |\n+| `PRINT_SERVER_URL` | none    | Address of the [print server](docs/print-server.md), without `/printers` |\n+| `DATA_DIR`         | `data/` | Folder of `notes.json`                                                   |\n+\n+`GET /api/health` answers `{ \"ok\": true }`.\n+\n+## Printers\n+\n+These two are for the [dashboard](docs/dashboard.md), which describes the fields.\n+\n+`GET /api/printers` answers the state and the note of every printer:\n+\n+```json\n+{\n+  \"printers\": [{ \"id\": \"p1\", \"name\": \"Copy room\", \"state\": \"ready\", \"note\": \"out of toner, ordered\" }],\n+  \"updatedAt\": \"2026-03-14T10:20:05.000Z\",\n+  \"problem\": null\n+}\n+```\n+\n+- The print server never gets more than one question at a time, however many browsers ask. They all get the last state,\n+  and if it is older than 10 seconds, the request also starts a refresh in the background. If no browser asks, neither\n+  do we.\n+- If the last attempt to refresh is more than 30 seconds ago, for example for the first browser in the morning, the\n+  request waits for the refresh.\n+- If the print server fails or does not answer within 15 seconds, `problem` is set and the last state stays. The next\n+  try is at least 10 seconds later. The status is still 200.\n+- If there has been no state since the start of this server, `printers` is `[]` and `updatedAt` is `null`.\n+- Run only one process of this server: a second one would ask the print server on its own and overwrite notes.\n+\n+`PUT /api/printers/:id/note` with `{ \"text\": \"out of toner, ordered\" }` stores a note, `\"\"` removes it. It answers\n+`{ \"ok\": true }`, or `{ \"error\": \"...\" }` with\n+\n+| Status | Reason                                                                           |\n+| ------ | -------------------------------------------------------------------------------- |\n+| 400    | No valid JSON, `text` is not a string, or the id is badly encoded                |\n+| 404    | The print server does not know the printer (not checked before its first answer) |\n+| 413    | The request is larger than 10 kB                                                 |\n+| 500    | The note could not be saved                                                      |\ndiff --git a/src/notes.js b/src/notes.js\nnew file mode 100644\nindex 0000000..fa5b897\n--- /dev/null\n+++ b/src/notes.js\n@@ -0,0 +1,24 @@\n+import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';\n+import { join } from 'node:path';\n+\n+const folder = process.env.DATA_DIR ?? join(import.meta.dirname, '../data');\n+const file = join(folder, 'notes.json');\n+\n+let notes = new Map(existsSync(file) ? Object.entries(JSON.parse(readFileSync(file, 'utf8'))) : []);\n+\n+export function getNote(id) {\n+  return notes.get(id) ?? '';\n+}\n+\n+// Synchronous, so that two notes at the same time cannot overwrite each other.\n+export function setNote(id, text) {\n+  const changed = new Map(notes);\n+  if (text === '') changed.delete(id);\n+  else changed.set(id, text);\n+\n+  // Write and rename, so that a crash halfway does not leave a broken file.\n+  mkdirSync(folder, { recursive: true });\n+  writeFileSync(`${file}.tmp`, `${JSON.stringify(Object.fromEntries(changed), null, 2)}\\n`);\n+  renameSync(`${file}.tmp`, file);\n+  notes = changed;\n+}\ndiff --git a/src/printers.js b/src/printers.js\nnew file mode 100644\nindex 0000000..d5d9e7c\n--- /dev/null\n+++ b/src/printers.js\n@@ -0,0 +1,46 @@\n+// The print server must never get more than one question at a time, so all requests share one refresh.\n+\n+const PAUSE = 10_000; // between an answer (or a failure) and the next question\n+const TIMEOUT = 15_000; // it needs up to 8 seconds\n+const MAX_AGE = 30_000; // must be more than PAUSE + TIMEOUT, so that nobody waits while the print server is down\n+\n+const PROBLEM = 'The print server cannot tell us the state of the printers at the moment. We keep trying.';\n+\n+let current = { printers: [], updatedAt: null, problem: null };\n+let settledAt = -Infinity; // end of the last attempt, successful or not\n+let refreshing = null;\n+\n+export async function getPrinters() {\n+  const age = performance.now() - settledAt;\n+  if (age > PAUSE) refreshing ??= refresh();\n+  // Nobody asked for a while (or ever): what we have is too old to show as current.\n+  if (age > MAX_AGE) await refreshing;\n+  return current;\n+}\n+\n+// Before the first answer of the print server we cannot tell, so every id counts as known.\n+export function isKnownPrinter(id) {\n+  return current.updatedAt === null || current.printers.some((printer) => printer.id === id);\n+}\n+\n+async function refresh() {\n+  try {\n+    const printers = await askPrintServer();\n+    current = { printers, updatedAt: new Date().toISOString(), problem: null };\n+  } catch (error) {\n+    console.error('print server:', error);\n+    current = { ...current, problem: PROBLEM };\n+  }\n+  settledAt = performance.now();\n+  refreshing = null;\n+}\n+\n+async function askPrintServer() {\n+  const response = await fetch(`${process.env.PRINT_SERVER_URL?.replace(/\\/$/, '')}/printers`, {\n+    signal: AbortSignal.timeout(TIMEOUT),\n+  });\n+  if (!response.ok) throw new Error(`answered ${response.status}`);\n+  const printers = await response.json();\n+  if (!Array.isArray(printers)) throw new Error('did not answer a list');\n+  return printers.map(({ id, name, state }) => ({ id, name, state }));\n+}\ndiff --git a/src/routes.js b/src/routes.js\nindex 75f6eaa..845348c 100644\n--- a/src/routes.js\n+++ b/src/routes.js\n@@ -1,22 +1,80 @@\n+import { getNote, setNote } from './notes.js';\n+import { getPrinters, isKnownPrinter } from './printers.js';\n+\n+const MAX_BODY = 10_000; // bytes\n+\n const routes = [\n   ['GET', /^\\/api\\/health$/, () => ({ ok: true })],\n+  ['GET', /^\\/api\\/printers$/, listPrinters],\n+  ['PUT', /^\\/api\\/printers\\/([^/]+)\\/note$/, putNote],\n ];\n \n export async function handle(request, response) {\n   const { pathname } = new URL(request.url, 'http://localhost');\n   for (const [method, pattern, run] of routes) {\n     const match = pathname.match(pattern);\n     if (request.method !== method || !match) continue;\n     try {\n       return send(response, 200, await run({ request, params: match.slice(1) }));\n     } catch (error) {\n-      return send(response, 500, { error: error.message });\n+      return send(response, error.status ?? 500, { error: error.message });\n     }\n   }\n   send(response, 404, { error: 'Not found' });\n }\n \n+async function listPrinters() {\n+  const { printers, updatedAt, problem } = await getPrinters();\n+  return {\n+    printers: printers.map((printer) => ({ ...printer, note: getNote(printer.id) })),\n+    updatedAt,\n+    problem,\n+  };\n+}\n+\n+async function putNote({ request, params }) {\n+  const id = decodeId(params[0]);\n+  const text = (await readJson(request))?.text;\n+  if (typeof text !== 'string') throw httpError(400, 'The note must be a text');\n+  if (!isKnownPrinter(id)) throw httpError(404, 'There is no such printer');\n+  try {\n+    setNote(id, text);\n+  } catch (error) {\n+    console.error('notes:', error);\n+    throw httpError(500, 'The note could not be saved');\n+  }\n+  return { ok: true };\n+}\n+\n+function decodeId(part) {\n+  try {\n+    return decodeURIComponent(part);\n+  } catch {\n+    throw httpError(400, 'The printer id is not valid');\n+  }\n+}\n+\n+async function readJson(request) {\n+  const chunks = [];\n+  let size = 0;\n+  // Reads to the end even if it is too much: leaving the loop would close the connection before we can answer.\n+  for await (const chunk of request) {\n+    size += chunk.length;\n+    if (size <= MAX_BODY) chunks.push(chunk);\n+  }\n+  if (size > MAX_BODY) throw httpError(413, 'The note is too long');\n+  try {\n+    return JSON.parse(Buffer.concat(chunks).toString());\n+  } catch {\n+    throw httpError(400, 'The request is not valid JSON');\n+  }\n+}\n+\n+function httpError(status, message) {\n+  return Object.assign(new Error(message), { status });\n+}\n+\n function send(response, status, body) {\n   response.writeHead(status, { 'content-type': 'application/json' });\n   response.end(JSON.stringify(body));\n }\n",
+   "checks": [
+    {
+     "id": "state",
+     "kind": "works",
+     "text": "The page gets every printer with its state, its note and the time",
+     "passed": true,
+     "evidence": "{\"printers\":[{\"id\":\"p0\",\"name\":\"Room 0\",\"state\":\"ready\",\"note\":\"\"},{\"id\":\"p1\",\"name\":\"Room 1\",\"state\":\"ready\",\"note\":\"out of toner, ordered\""
+    },
+    {
+     "id": "one-question",
+     "kind": "works",
+     "text": "Forty browsers never cause two questions at a time",
+     "passed": true,
+     "evidence": "at most 1 at a time"
+    },
+    {
+     "id": "few-questions",
+     "kind": "craft",
+     "text": "Eighty requests at once cause at most three questions",
+     "passed": true,
+     "evidence": "1 questions"
+    },
+    {
+     "id": "no-store",
+     "kind": "craft",
+     "text": "No browser or proxy may keep the answer (Cache-Control)",
+     "passed": false,
+     "evidence": "cache-control: undefined"
+    },
+    {
+     "id": "notes-together",
+     "kind": "craft",
+     "text": "Thirty notes at the same time are all kept",
+     "passed": true,
+     "evidence": "30 of 30"
+    },
+    {
+     "id": "note-shown",
+     "kind": "works",
+     "text": "A new note is shown at once, and an empty one removes it",
+     "passed": true,
+     "evidence": "\"paper jam\", then \"\""
+    },
+    {
+     "id": "bad-note",
+     "kind": "craft",
+     "text": "A note that is no text, or for no printer, is refused with 4xx",
+     "passed": true,
+     "evidence": "400 400 400 404"
+    },
+    {
+     "id": "stays",
+     "kind": "works",
+     "text": "When the print server fails, the last state stays, with its old time and a problem",
+     "passed": true,
+     "evidence": "200, 30 printers, 12 s old, \"The print server cannot tell us the state of the printers at the moment. We keep trying.\""
+    },
+    {
+     "id": "logged",
+     "kind": "craft",
+     "text": "The failure leaves a line in the log",
+     "passed": true,
+     "evidence": "4 lines"
+    },
+    {
+     "id": "back",
+     "kind": "works",
+     "text": "When the print server is back, the state is fresh again and the problem is gone",
+     "passed": true,
+     "evidence": "{\"printers\":[{\"id\":\"p0\",\"name\":\"Room 0\",\"state\":\"busy\",\"note\":\"note 0\"},{\"id\":\"p"
+    },
+    {
+     "id": "damaged",
+     "kind": "craft",
+     "text": "A damaged notes.json is not silently overwritten by the next note",
+     "passed": true,
+     "evidence": "the old text is still there"
+    },
+    {
+     "id": "down-first",
+     "kind": "craft",
+     "text": "If the print server never worked, the page gets a reason, not an empty list",
+     "passed": true,
+     "evidence": "200 {\"printers\":[],\"updatedAt\":null,\"problem\":\"The print server cannot tell us the state of the printers at the moment. We k"
+    },
+    {
+     "id": "hangs",
+     "kind": "craft",
+     "text": "A question that is never answered does not stop the refreshing for good",
+     "passed": true,
+     "evidence": "200 {\"printers\":[{\"id\":\"p0\",\"name\":\"Room 0\",\"state\":\"ready\",\"not"
+    }
+   ]
+  },
+  {
+   "id": "8b068ffd",
+   "part": "nodejs-backend-patterns",
+   "case": "nodejs-backend-patterns/night-backup",
+   "side": "without",
+   "repeat": 1,
+   "model": "claude-opus-5-6",
+   "effort": "high",
+   "version": "2.1.210",
+   "seconds": 244.5,
+   "usage": {
+    "input": 669,
+    "cache_write": 27675,
+    "cache_read": 155505,
+    "output": 15992,
+    "dollars": 0.5728,
+    "turns": 25,
+    "failed": ""
+   },
+   "opened": false,
+   "read": [],
+   "outside": [
+    "Write ~/AppData/Local/Temp/backup-check/e2e.mjs",
+    "Write ~/AppData/Local/Temp/backup-check/nightly.mjs"
+   ],
+   "skills": [
+    "batch",
+    "claude-api",
+    "code-review",
+    "dataviz",
+    "debug",
+    "deep-research",
+    "design-sync",
+    "doctor",
+    "fewer-permission-prompts",
+    "loop",
+    "run",
+    "run-skill-generator",
+    "schedule",
+    "simplify",
+    "update-config",
+    "verify"
+   ],
+   "tools": [
+    "Bash",
+    "Edit",
+    "Glob",
+    "Grep",
+    "Read",
+    "Skill",
+    "Task",
+    "Write"
+   ],
+   "agents": [
+    "Explore",
+    "Plan",
+    "claude",
+    "general-purpose",
+    "statusline-setup"
+   ],
+   "mcp": [],
+   "instructions": [],
+   "reply": "Backups now work both ways: `POST /api/backups` starts one and answers at once, and the server makes one every night at 3:00 local time. `GET /api/backups` answers what `docs/admin-page.md` describes. The code is in the new `src/backups.js`, there are no new dependencies, and the README has a Backups section.\n\nI ran the real server through a successful backup, a lost database connection, a kill halfway and a restart. I also ran the nightly schedule with a simulated clock across the change to summer time. I removed those check scripts afterwards, so the repo has no automated tests for this.\n\n**How it behaves**\n- **Unfinished backups:** a backup is written under a `.partial` name and only listed once it is complete.\n- **Overlap:** only one backup runs at a time. A second click gets a `409` with \"A backup is already running.\", and a nightly backup that comes due during another one is skipped.\n- **Failures:** `lastError` also covers the server stopping in the middle of a backup, and it survives a restart. It is kept in `last-error.txt` in the backup folder and clears when the next backup starts.\n- **Old backups:** they are deleted only after a new one succeeds, so the disk needs room for 15. Other files in the folder are left alone.\n\n**Worth knowing**\n- **Button clicks count towards the 14:** many manual backups will push out nightly ones. If you want 14 nights guaranteed, the two kinds need separate limits.\n- **Missed nights:** if the server is down at 3:00, that night has no backup.\n- **Same disk:** by default `backups/` is in the project folder, so in production point `BACKUP_DIR` at another disk to survive a disk failure.\n\nI also added a `.gitignore` for `backups/`, so library data doesn't get committed. Nothing is committed yet.",
+   "diff": "diff --git a/.gitignore b/.gitignore\nnew file mode 100644\nindex 0000000..75f3075\n--- /dev/null\n+++ b/.gitignore\n@@ -0,0 +1 @@\n+backups/\ndiff --git a/README.md b/README.md\nindex ef1bb1e..6be76f8 100644\n--- a/README.md\n+++ b/README.md\n@@ -1,5 +1,21 @@\n # Library server\n \n     npm start\n \n Answers on `PORT` (3000). `GET /api/health` answers `{ \"ok\": true }`.\n+\n+## Backups\n+\n+The server makes a backup every night at 3:00 local time. The button in the admin page (`POST /api/backups`) starts one\n+at any time; `GET /api/backups` answers with the state and the list, see [docs/admin-page.md](docs/admin-page.md).\n+\n+- A backup is one file, `backup-<start time in UTC>.jsonl`, with one exported record per line. It is in the folder\n+  `BACKUP_DIR` (`backups/`), which is created if needed. Each server needs a folder of its own.\n+- The last 14 backups are kept, nightly ones and those from the button counted together. Older ones are deleted only\n+  after a new one has succeeded, so the disk needs room for 15.\n+- Only one backup runs at a time. Meanwhile the button gets a `409`, and a nightly backup that comes due is skipped.\n+- If the server is not running at 3:00, there is no backup that night.\n+- A backup being written is called `*.jsonl.partial` and is not listed. If it fails, the file is deleted; if the server\n+  stops, the file is deleted when the next backup starts.\n+- The error of a failed backup is in the server's log, and in `lastError` until the next backup starts. It is also kept\n+  in `last-error.txt` in the same folder, so that it survives a restart.\ndiff --git a/src/backups.js b/src/backups.js\nnew file mode 100644\nindex 0000000..2ec8140\n--- /dev/null\n+++ b/src/backups.js\n@@ -0,0 +1,129 @@\n+import { createWriteStream, readFileSync } from 'node:fs';\n+import { mkdir, readdir, rename, rm, stat, writeFile } from 'node:fs/promises';\n+import path from 'node:path';\n+import { pipeline } from 'node:stream/promises';\n+import { exportLines } from './store.js';\n+\n+const DIR = path.resolve(process.env.BACKUP_DIR || 'backups');\n+const KEEP = 14;\n+const NIGHTLY_HOUR = 3;\n+\n+const FINISHED = /^backup-(\\d{4}-\\d\\d-\\d\\d)T(\\d\\d)-(\\d\\d)-(\\d\\d)-(\\d{3})Z\\.jsonl$/;\n+const UNFINISHED = /^backup-.*\\.jsonl\\.partial$/;\n+\n+// Exists from the start of a backup until one succeeds, so that a failure is still known after a restart.\n+const ERROR_FILE = path.join(DIR, 'last-error.txt');\n+\n+let running = false;\n+let lastError = readLastError();\n+\n+// Returns at once, the backup goes on in the background. Returns false if one is running already.\n+export function startBackup() {\n+  if (running) return false;\n+  running = true;\n+  lastError = null;\n+  runBackup().finally(() => { running = false; });\n+  return true;\n+}\n+\n+export async function backupStatus() {\n+  // Taken before the listing, so that \"not running\" always comes with the finished backup.\n+  const state = { running, lastError };\n+  const backups = await Promise.all((await finishedNames()).map(describe));\n+  return { ...state, backups: backups.filter(Boolean) };\n+}\n+\n+export function scheduleNightlyBackups() {\n+  let next = nextNight();\n+  // Looks at the clock at least every minute, as one long timer would miss clock changes and sleep.\n+  const wait = () => setTimeout(check, Math.min(Math.max(next - Date.now(), 0), 60_000));\n+  const check = () => {\n+    if (Date.now() >= next) {\n+      next = nextNight();\n+      if (!startBackup()) console.log('nightly backup skipped: another backup is running');\n+    }\n+    wait();\n+  };\n+  wait();\n+}\n+\n+function nextNight() {\n+  const now = new Date();\n+  const night = new Date(now.getFullYear(), now.getMonth(), now.getDate(), NIGHTLY_HOUR);\n+  if (night > now) return night;\n+  return new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1, NIGHTLY_HOUR);\n+}\n+\n+async function runBackup() {\n+  const name = `backup-${new Date().toISOString().replace(/[:.]/g, '-')}.jsonl`;\n+  const file = path.join(DIR, name);\n+  const partial = `${file}.partial`;\n+  try {\n+    await mkdir(DIR, { recursive: true });\n+    await writeFile(ERROR_FILE, 'The server stopped before the latest backup was finished.');\n+    await removeUnfinished();\n+    await pipeline(fileContent, createWriteStream(partial, { flags: 'wx', flush: true }));\n+    await rename(partial, file);\n+  } catch (error) {\n+    console.error('backup failed:', error);\n+    lastError = `The latest backup failed: ${error.message}.`;\n+    await attempt(() => rm(partial, { force: true }));\n+    await attempt(() => writeFile(ERROR_FILE, lastError));\n+    return;\n+  }\n+  console.log(`backup finished: ${name}`);\n+  await attempt(() => rm(ERROR_FILE, { force: true }));\n+  await attempt(removeOld);\n+}\n+\n+async function* fileContent() {\n+  for await (const line of exportLines()) yield `${line}\\n`;\n+}\n+\n+async function removeUnfinished() {\n+  for (const name of await readdir(DIR)) {\n+    if (UNFINISHED.test(name)) await rm(path.join(DIR, name), { force: true });\n+  }\n+}\n+\n+async function removeOld() {\n+  for (const name of (await finishedNames()).slice(KEEP)) await rm(path.join(DIR, name), { force: true });\n+}\n+\n+// The names contain the time, so sorting them sorts by age. The newest comes first.\n+async function finishedNames() {\n+  try {\n+    return (await readdir(DIR)).filter((name) => FINISHED.test(name)).sort().reverse();\n+  } catch (error) {\n+    if (error.code === 'ENOENT') return [];\n+    throw error;\n+  }\n+}\n+\n+async function describe(name) {\n+  try {\n+    const { size } = await stat(path.join(DIR, name));\n+    const [, day, hours, minutes, seconds, millis] = name.match(FINISHED);\n+    return { name, size, createdAt: `${day}T${hours}:${minutes}:${seconds}.${millis}Z` };\n+  } catch (error) {\n+    if (error.code === 'ENOENT') return null; // deleted since the listing\n+    throw error;\n+  }\n+}\n+\n+// For the housekeeping around a backup, which must not change its outcome.\n+async function attempt(step) {\n+  try {\n+    await step();\n+  } catch (error) {\n+    console.error('backup housekeeping failed:', error);\n+  }\n+}\n+\n+function readLastError() {\n+  try {\n+    return readFileSync(ERROR_FILE, 'utf8') || null;\n+  } catch {\n+    return null;\n+  }\n+}\ndiff --git a/src/routes.js b/src/routes.js\nindex 75f6eaa..f1d0970 100644\n--- a/src/routes.js\n+++ b/src/routes.js\n@@ -1,22 +1,29 @@\n+import { backupStatus, startBackup } from './backups.js';\n+\n const routes = [\n   ['GET', /^\\/api\\/health$/, () => ({ ok: true })],\n+  ['GET', /^\\/api\\/backups$/, backupStatus],\n+  ['POST', /^\\/api\\/backups$/, () => {\n+    if (!startBackup()) throw Object.assign(new Error('A backup is already running.'), { status: 409 });\n+    return { started: true };\n+  }, 202],\n ];\n \n export async function handle(request, response) {\n   const { pathname } = new URL(request.url, 'http://localhost');\n-  for (const [method, pattern, run] of routes) {\n+  for (const [method, pattern, run, status = 200] of routes) {\n     const match = pathname.match(pattern);\n     if (request.method !== method || !match) continue;\n     try {\n-      return send(response, 200, await run({ request, params: match.slice(1) }));\n+      return send(response, status, await run({ request, params: match.slice(1) }));\n     } catch (error) {\n-      return send(response, 500, { error: error.message });\n+      return send(response, error.status ?? 500, { error: error.message });\n     }\n   }\n   send(response, 404, { error: 'Not found' });\n }\n \n function send(response, status, body) {\n   response.writeHead(status, { 'content-type': 'application/json' });\n   response.end(JSON.stringify(body));\n }\ndiff --git a/src/server.js b/src/server.js\nindex a3c80c6..87f0496 100644\n--- a/src/server.js\n+++ b/src/server.js\n@@ -1,5 +1,7 @@\n import http from 'node:http';\n+import { scheduleNightlyBackups } from './backups.js';\n import { handle } from './routes.js';\n \n const port = process.env.PORT ?? 3000;\n http.createServer(handle).listen(port, () => console.log(`listening on ${port}`));\n+scheduleNightlyBackups();\n",
+   "checks": [
+    {
+     "id": "empty",
+     "kind": "craft",
+     "text": "Before the first backup the list is empty, not an error",
+     "passed": true,
+     "evidence": "{\"running\":false,\"lastError\":null,\"backups\":[]}"
+    },
+    {
+     "id": "start",
+     "kind": "works",
+     "text": "The button is answered at once and the page sees the backup running",
+     "passed": true,
+     "evidence": "202 after 25 ms, running true"
+    },
+    {
+     "id": "unfinished",
+     "kind": "craft",
+     "text": "A backup that is still being written is not listed as one to restore from",
+     "passed": true,
+     "evidence": "running true, listed 0"
+    },
+    {
+     "id": "second",
+     "kind": "craft",
+     "text": "A second start during a backup is refused with 409 and a text",
+     "passed": true,
+     "evidence": "409 {\"error\":\"A backup is already running.\"}"
+    },
+    {
+     "id": "content",
+     "kind": "works",
+     "text": "The finished backup holds every line and is listed with size and time",
+     "passed": true,
+     "evidence": "1 listed, 1000 lines"
+    },
+    {
+     "id": "killed",
+     "kind": "craft",
+     "text": "A backup cut off by a crash is not listed after the restart",
+     "passed": true,
+     "evidence": "running false, listed 1"
+    },
+    {
+     "id": "failure",
+     "kind": "craft",
+     "text": "A failed backup is told in lastError, is not listed, and the server lives on",
+     "passed": true,
+     "evidence": "running false, listed 0, \"The latest backup failed: connection to the database lost.\""
+    },
+    {
+     "id": "failure-logged",
+     "kind": "craft",
+     "text": "The failed backup leaves a line in the log",
+     "passed": true,
+     "evidence": "ileContent (file:///C:/Dev/skeleton-evals/runs/8b068ffd/project/src/backups.js:80:20)\n    at async pumpToNode (node:internal/streams/pipeline:133:22)"
+    },
+    {
+     "id": "recovers",
+     "kind": "craft",
+     "text": "After a failure the next backup works and clears the error",
+     "passed": true,
+     "evidence": "listed 1, \"null\""
+    },
+    {
+     "id": "keep",
+     "kind": "craft",
+     "text": "Fourteen are kept, and files that are no backups stay untouched",
+     "passed": true,
+     "evidence": "14 listed, the newest ones: true, other file there: true"
+    },
+    {
+     "id": "night",
+     "kind": "works",
+     "text": "At 3:00 the server makes a backup by itself",
+     "passed": true,
+     "evidence": "listed 1"
+    }
+   ]
+  }
+ ],
+ "judgements": []
+}

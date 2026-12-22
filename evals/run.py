@@ -2,6 +2,7 @@
 
     python evals/run.py verify                                       checks fail where the flaws are, pass on the solution
     python evals/run.py run pilot --part react-best-practices --repeats 2 [--opened 1] [--work <folder>]
+    python evals/run.py check pilot                                  checks the kept runs again, without tokens
     python evals/run.py judge pilot                                  blind comparison of each pair
     python evals/run.py report pilot                                 writes results/pilot.md
 
@@ -35,6 +36,7 @@ EFFORT = "high"
 PARALLEL = 4
 RUN_SECONDS = 1500
 RUN_DOLLARS = 6
+CHECK_SECONDS = 180
 TOOLS = "Read,Write,Edit,Glob,Grep,Bash,Skill,Agent"
 ALLOWED = [
     "Read", "Glob", "Grep", "Skill", "Agent", "Bash(npm run *)", "Bash(npx vite *)", "Bash(node *)", "Bash(ls *)",
@@ -175,11 +177,17 @@ def run_checks(case, project):
     if not script.exists():
         script = case["folder"] / "check.py"
         command = [sys.executable, str(script)]
-    done = subprocess.run([*command, str(project)], capture_output=True, encoding="utf-8", timeout=240)
     try:
+        done = subprocess.run([*command, str(project)], capture_output=True, encoding="utf-8", timeout=CHECK_SECONDS)
         return json.loads(done.stdout.strip().splitlines()[-1])["checks"]
+    except subprocess.TimeoutExpired:
+        raise CheckFailed(f"{script} did not end within {CHECK_SECONDS} s") from None
     except (IndexError, ValueError, KeyError):
-        raise RuntimeError(f"{script} gave no result:\n{done.stdout[-500:]}\n{done.stderr[-1500:]}") from None
+        raise CheckFailed(f"{script} gave no result:\n{done.stdout[-500:]}\n{done.stderr[-1500:]}") from None
+
+
+class CheckFailed(RuntimeError):
+    """The check script itself has a mistake. The run is kept: repair the script, then `check` it again."""
 
 
 # --- one run ---------------------------------------------------------------------------------------------------------
@@ -304,7 +312,10 @@ def one_run(job, work):
     git(project, "add", "-A")
     record["diff"] = git(project, "diff", "--cached", "-U12", "--", ".", ":(exclude).claude", ":(exclude)dist",
                          ":(exclude)package-lock.json", ":(exclude)node_modules")
-    record["checks"] = run_checks(case, project)
+    try:
+        record["checks"] = run_checks(case, project)
+    except CheckFailed as mistake:
+        record |= {"checks": [], "unchecked": str(mistake)}
     return record
 
 
@@ -506,17 +517,36 @@ def command_run(options, work):
             save_results(options.name, data)
             print(f"  {record['id']} {record['case']} {record['side']} {record['repeat']}: "
                   + (f"FAILED {record['failed']}" if "failed" in record else
+                     f"NOT CHECKED {record['unchecked']}" if "unchecked" in record else
                      f"{score(record):.0f} % of the checks, {record['seconds']:.0f} s, ${record['usage']['dollars']}"
                      + "".join(f"\n      FAIL [{one['kind']}] {one['id']}: {one['evidence'][:150]}"
                                for one in record["checks"] if not one["passed"])))
     return 1 if any("failed" in run for run in data["runs"]) else 0
 
 
+def command_check(options, work):
+    """Checks the kept runs again, for example after a repair of a check script. Costs no tokens."""
+    data = load_results(options.name)
+    runs = [run for run in data["runs"] if "failed" not in run]
+    with ThreadPoolExecutor(options.parallel) as pool:
+        found = pool.map(lambda run: run_checks(load_case(run["case"]), work / "runs" / run["id"] / "project"), runs)
+        for run, checks in zip(runs, found):
+            before = {one["id"]: one["passed"] for one in run["checks"]}
+            run["checks"] = checks
+            run.pop("unchecked", None)
+            print(f"  {run['id']} {run['case']} {run['side']} {run['repeat']}: {score(run):.0f} % of the checks")
+            for one in checks:
+                if not one["passed"] or before.get(one["id"]) is False:
+                    print(f"      {'pass' if one['passed'] else 'FAIL'} [{one['kind']}] {one['id']}: {one['evidence'][:150]}")
+    save_results(options.name, data)
+    return 0
+
+
 def pairs_of(data):
     parts = catalog_parts()
     pairs = {}
     for run in data["runs"]:
-        if "failed" in run:
+        if "failed" in run or "unchecked" in run:
             continue
         pair = pairs.setdefault((run["part"], run["case"], run["repeat"]), {})
         pair["without" if run["side"] == "without" else "with"] = run
@@ -674,7 +704,7 @@ def main():
     run.add_argument("--opened", type=int, default=0, help="in this many repeats the skill is opened for the agent")
     run.add_argument("--baseline", action="store_true", help="only the runs without the part: is the task hard enough?")
     run.add_argument("--dry", action="store_true", help="only list the runs")
-    for name in ("judge", "report"):
+    for name in ("judge", "report", "check"):
         commands.add_parser(name).add_argument("name")
     options = parser.parse_args()
     work = options.work.resolve()

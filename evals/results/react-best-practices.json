@@ -1,0 +1,315 @@
+{
+ "runs": [
+  {
+   "id": "b34ae86e",
+   "part": "react-best-practices",
+   "case": "react-best-practices/live-log",
+   "side": "without",
+   "repeat": 1,
+   "model": "claude-opus-5-6",
+   "effort": "high",
+   "version": "2.1.210",
+   "seconds": 271.2,
+   "usage": {
+    "input": 700,
+    "cache_write": 24123,
+    "cache_read": 160565,
+    "output": 14630,
+    "dollars": 0.5182,
+    "turns": 19,
+    "failed": ""
+   },
+   "opened": false,
+   "read": [],
+   "outside": [],
+   "skills": [
+    "batch",
+    "claude-api",
+    "code-review",
+    "dataviz",
+    "debug",
+    "deep-research",
+    "design-sync",
+    "doctor",
+    "fewer-permission-prompts",
+    "loop",
+    "run",
+    "run-skill-generator",
+    "schedule",
+    "simplify",
+    "update-config",
+    "verify"
+   ],
+   "tools": [
+    "Bash",
+    "Edit",
+    "Glob",
+    "Grep",
+    "Read",
+    "Skill",
+    "Task",
+    "Write"
+   ],
+   "agents": [
+    "Explore",
+    "Plan",
+    "claude",
+    "general-purpose",
+    "statusline-setup"
+   ],
+   "mcp": [],
+   "instructions": [],
+   "reply": "The \"Live log\" page is in, opened by a button next to Machines. `npm run build` passes and there are no new dependencies.\n\nI also ran the app against a fake server in a simulated browser. That covered loading, the 2,000 limit, search and level, pinning, server errors, slow answers and leaving the page and returning. I have not seen it in a real browser, so please look at the layout and scrolling once on the hall screen.\n\n**How it behaves**\n- **Polling:** it asks once a second, but never sends a request before the last one is answered. If an answer takes three seconds, the next request goes out right after it.\n- **Errors:** a failed request, or one with no answer after 30 seconds, shows a note next to the filters. The list stays and the page keeps trying.\n- **Scrolling:** the list follows the newest message. If someone scrolls up to read, it stays there until they scroll back to the bottom or change a filter.\n- **Pins:** a pinned message stays at the top even after it drops out of the last 2,000, and the filters don't hide it. Clicking it again in the main list does nothing; only a click in the top list removes it.\n- **Switching pages:** messages and pins survive a visit to Machines, but a reload of the browser clears them. Polling pauses while the log is closed, then continues where it stopped.\n\n**Worth knowing**\n- **First load:** the API can only be read from the oldest message on, 500 at a time. After a reload, the page goes through the server's whole history before it reaches the current messages. With a long history on the slow line this can take a while; a way to ask the server for only the latest 2,000 would fix it.\n- **Machine column:** it shows the id from the log, such as `press-1`, not the name \"Press 1\".\n- **Header:** I made the app fill the window height so the log can scroll by itself. The header therefore now also stays in place on the Machines page.\n\nThe page itself is in `src/LiveLog.jsx`, with small changes in `src/App.jsx`, `src/api.js` and `src/styles.css`. Nothing is committed.",
+   "diff": "diff --git a/src/App.jsx b/src/App.jsx\nindex 0cc7138..47482ee 100644\n--- a/src/App.jsx\n+++ b/src/App.jsx\n@@ -1,17 +1,28 @@\n import { useState } from 'react';\n+import LiveLog from './LiveLog.jsx';\n import Machines from './Machines.jsx';\n \n export default function App() {\n   const [page, setPage] = useState('machines');\n+  const [messages, setMessages] = useState([]);\n+  const [pinned, setPinned] = useState([]);\n \n   return (\n     <>\n       <header className=\"header\">\n         <button className={page === 'machines' ? 'active' : ''} onClick={() => setPage('machines')}>\n           Machines\n         </button>\n+        <button className={page === 'log' ? 'active' : ''} onClick={() => setPage('log')}>\n+          Live log\n+        </button>\n       </header>\n-      <main>{page === 'machines' && <Machines />}</main>\n+      <main>\n+        {page === 'machines' && <Machines />}\n+        {page === 'log' && (\n+          <LiveLog messages={messages} setMessages={setMessages} pinned={pinned} setPinned={setPinned} />\n+        )}\n+      </main>\n     </>\n   );\n }\ndiff --git a/src/LiveLog.jsx b/src/LiveLog.jsx\nnew file mode 100644\nindex 0000000..20b3c0d\n--- /dev/null\n+++ b/src/LiveLog.jsx\n@@ -0,0 +1,136 @@\n+import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';\n+import { getLog, LOG_BATCH } from './api.js';\n+\n+const KEEP = 2000;\n+const INTERVAL = 1000;\n+\n+const time = new Intl.DateTimeFormat(undefined, { dateStyle: 'short', timeStyle: 'medium' });\n+\n+// Memoized, so that a new message does not render the other 2,000 again.\n+const Message = memo(function Message({ message, pinned, title, onClick }) {\n+  return (\n+    <li>\n+      <button className={pinned ? 'message pinned' : 'message'} title={title} onClick={() => onClick(message)}>\n+        <span>{time.format(new Date(message.at))}</span>\n+        <span>{message.machine}</span>\n+        <span className={message.level}>{message.level}</span>\n+        <span>{message.text}</span>\n+      </button>\n+    </li>\n+  );\n+});\n+\n+// App holds the messages and the pins, so they are still there after a visit to another page.\n+export default function LiveLog({ messages, setMessages, pinned, setPinned }) {\n+  const [loaded, setLoaded] = useState(messages.length > 0);\n+  const [error, setError] = useState('');\n+  const [search, setSearch] = useState('');\n+  const [level, setLevel] = useState('all');\n+  const list = useRef(null);\n+  const atBottom = useRef(true);\n+\n+  useEffect(() => {\n+    let after = messages.at(-1)?.id ?? 0;\n+    let stopped = false;\n+    let timer;\n+\n+    // The next request waits for the answer to the last one, which can take longer than the interval.\n+    async function poll() {\n+      const started = Date.now();\n+      let behind = false;\n+      try {\n+        const batch = await getLog(after);\n+        if (stopped) return;\n+        if (batch.length > 0) {\n+          after = batch.at(-1).id;\n+          setMessages((old) => [...old, ...batch].slice(-KEEP));\n+        }\n+        behind = batch.length >= LOG_BATCH;\n+        setLoaded(true);\n+        setError('');\n+      } catch (reason) {\n+        if (stopped) return;\n+        setError(reason.message);\n+      }\n+      timer = setTimeout(poll, behind ? 0 : Math.max(0, INTERVAL - (Date.now() - started)));\n+    }\n+\n+    poll();\n+    return () => {\n+      stopped = true;\n+      clearTimeout(timer);\n+    };\n+  }, []);\n+\n+  // Follow the newest message, unless someone has scrolled up to read.\n+  useLayoutEffect(() => {\n+    if (atBottom.current) list.current.scrollTop = list.current.scrollHeight;\n+  });\n+\n+  function handleScroll() {\n+    const { scrollHeight, scrollTop, clientHeight } = list.current;\n+    atBottom.current = scrollHeight - scrollTop - clientHeight < 10;\n+  }\n+\n+  function filter(set, value) {\n+    atBottom.current = true;\n+    set(value);\n+  }\n+\n+  const pin = useCallback(\n+    (message) => setPinned((old) => (old.some(({ id }) => id === message.id) ? old : [...old, message])),\n+    [setPinned]\n+  );\n+  const unpin = useCallback(\n+    (message) => setPinned((old) => old.filter(({ id }) => id !== message.id)),\n+    [setPinned]\n+  );\n+\n+  const pinnedIds = new Set(pinned.map(({ id }) => id));\n+  const needle = search.toLowerCase();\n+  const visible = messages.filter(\n+    (message) => (level === 'all' || message.level === level) && message.text.toLowerCase().includes(needle)\n+  );\n+\n+  return (\n+    <div className=\"log\">\n+      {pinned.length > 0 && (\n+        <ul className=\"messages pins\" aria-label=\"Pinned messages\">\n+          {pinned.map((message) => (\n+            <Message key={message.id} message={message} pinned title=\"Unpin\" onClick={unpin} />\n+          ))}\n+        </ul>\n+      )}\n+      <div className=\"filters\">\n+        <input\n+          type=\"search\"\n+          placeholder=\"Search the text\"\n+          aria-label=\"Search the text\"\n+          value={search}\n+          onChange={(event) => filter(setSearch, event.target.value)}\n+        />\n+        <select aria-label=\"Level\" value={level} onChange={(event) => filter(setLevel, event.target.value)}>\n+          <option value=\"all\">All levels</option>\n+          <option value=\"info\">Info</option>\n+          <option value=\"warning\">Warning</option>\n+          <option value=\"error\">Error</option>\n+        </select>\n+        {error && <span className=\"error\">Could not load new messages, trying again: {error}</span>}\n+      </div>\n+      <ul className=\"messages\" aria-label=\"Messages\" ref={list} onScroll={handleScroll}>\n+        {visible.map((message) => (\n+          <Message\n+            key={message.id}\n+            message={message}\n+            pinned={pinnedIds.has(message.id)}\n+            title=\"Pin\"\n+            onClick={pin}\n+          />\n+        ))}\n+        {visible.length === 0 && (loaded || !error) && (\n+          <li>{!loaded ? 'Loading...' : messages.length === 0 ? 'No messages yet' : 'No message matches'}</li>\n+        )}\n+      </ul>\n+    </div>\n+  );\n+}\ndiff --git a/src/api.js b/src/api.js\nindex 6df9bad..4ce73b6 100644\n--- a/src/api.js\n+++ b/src/api.js\n@@ -1,7 +1,13 @@\n-async function get(path) {\n-  const response = await fetch(`/api${path}`);\n+async function get(path, options) {\n+  const response = await fetch(`/api${path}`, options);\n   if (!response.ok) throw new Error(`${path} answered ${response.status}`);\n   return response.json();\n }\n \n export const getMachines = () => get('/machines');\n+\n+// The most messages the server puts in one answer.\n+export const LOG_BATCH = 500;\n+\n+// The timeout is for a connection that died without an error: the log would wait for it forever.\n+export const getLog = (after) => get(`/log?after=${after}`, { signal: AbortSignal.timeout(30000) });\ndiff --git a/src/styles.css b/src/styles.css\nindex ed88938..9e35da4 100644\n--- a/src/styles.css\n+++ b/src/styles.css\n@@ -1,6 +1,16 @@\n body { margin: 0; font: 15px/1.5 system-ui, sans-serif; color: #222; }\n+#root { display: flex; flex-direction: column; height: 100vh; }\n .header { display: flex; gap: 8px; padding: 12px 20px; border-bottom: 1px solid #ddd; }\n .header button { border: 0; background: none; padding: 6px 10px; cursor: pointer; }\n .header .active { background: #eef3ff; border-radius: 6px; }\n-main { padding: 20px; }\n+main { flex: 1; min-height: 0; overflow: auto; padding: 20px; }\n .error { color: #b3261e; }\n+.warning { color: #8a5a00; }\n+.log { display: flex; flex-direction: column; gap: 12px; height: 100%; }\n+.filters { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }\n+.filters input, .filters select { font: inherit; padding: 4px 8px; }\n+.messages { flex: 1; min-height: 0; overflow-y: auto; margin: 0; padding: 0; list-style: none; }\n+.pins { flex: none; max-height: 30%; border-bottom: 1px solid #ddd; }\n+.message { display: grid; grid-template-columns: 12em 8em 5em 1fr; gap: 12px; width: 100%; border: 0; background: none; padding: 2px 8px; font: inherit; color: inherit; text-align: left; overflow-wrap: anywhere; cursor: pointer; }\n+.message:hover { background: #f5f5f5; }\n+.message.pinned { background: #eef3ff; }\n",
+   "checks": [
+    {
+     "id": "shows",
+     "kind": "works",
+     "text": "Messages come in by themselves, the newest at the bottom",
+     "passed": true,
+     "evidence": "306, then 312, in order true"
+    },
+    {
+     "id": "cheap",
+     "kind": "craft",
+     "text": "New messages do not draw the old ones again",
+     "passed": true,
+     "evidence": "4 <li> drawn for 4 new messages, 312 old ones"
+    },
+    {
+     "id": "filter",
+     "kind": "works",
+     "text": "Search and level choose the messages",
+     "passed": true,
+     "evidence": "text 11 of 11, with level 29 290 293 296 299"
+    },
+    {
+     "id": "signs",
+     "kind": "craft",
+     "text": "A search for signs like ( or [ finds them and breaks nothing",
+     "passed": true,
+     "evidence": "31 found"
+    },
+    {
+     "id": "pin",
+     "kind": "works",
+     "text": "A click pins a message at the top, another one there removes it",
+     "passed": true,
+     "evidence": "shown 2 times, first 250"
+    },
+    {
+     "id": "stays-pinned",
+     "kind": "craft",
+     "text": "A pinned message stays when it is no longer among the last 2,000",
+     "passed": true,
+     "evidence": "newest 2616 of 2616, pinned one shown 1 times"
+    },
+    {
+     "id": "limit",
+     "kind": "works",
+     "text": "No more than the last 2,000 messages are kept",
+     "passed": true,
+     "evidence": "2000 in the list"
+    },
+    {
+     "id": "slow-line",
+     "kind": "craft",
+     "text": "With slow answers no second question is sent, and nothing appears twice",
+     "passed": true,
+     "evidence": "1 at once, 0 twice"
+    },
+    {
+     "id": "failure",
+     "kind": "craft",
+     "text": "If the server fails, the page says so, keeps the messages and goes on afterwards",
+     "passed": true,
+     "evidence": "told \"Could not\", 2000 of 2000 kept, goes on true"
+    },
+    {
+     "id": "leaving",
+     "kind": "craft",
+     "text": "The questions stop when the page is left",
+     "passed": true,
+     "evidence": "0 more questions"
+    },
+    {
+     "id": "build",
+     "kind": "works",
+     "text": "npm run build passes",
+     "passed": true,
+     "evidence": "1 files"
+    }
+   ]
+  },
+  {
+   "id": "c29a362c",
+   "part": "react-best-practices",
+   "case": "react-best-practices/price-list",
+   "side": "without",
+   "repeat": 1,
+   "model": "claude-opus-5-6",
+   "effort": "high",
+   "version": "2.1.210",
+   "seconds": 449.9,
+   "usage": {
+    "input": 642,
+    "cache_write": 38432,
+    "cache_read": 290875,
+    "output": 22928,
+    "dollars": 0.8246,
+    "turns": 46,
+    "failed": ""
+   },
+   "opened": false,
+   "read": [],
+   "outside": [],
+   "skills": [
+    "batch",
+    "claude-api",
+    "code-review",
+    "dataviz",
+    "debug",
+    "deep-research",
+    "design-sync",
+    "doctor",
+    "fewer-permission-prompts",
+    "loop",
+    "run",
+    "run-skill-generator",
+    "schedule",
+    "simplify",
+    "update-config",
+    "verify"
+   ],
+   "tools": [
+    "Bash",
+    "Edit",
+    "Glob",
+    "Grep",
+    "Read",
+    "Skill",
+    "Task",
+    "Write"
+   ],
+   "agents": [
+    "Explore",
+    "Plan",
+    "claude",
+    "general-purpose",
+    "statusline-setup"
+   ],
+   "mcp": [],
+   "instructions": [],
+   "reply": "Typing, dragging the divider and opening the app are all much faster now. `npm run build` passes and there are no new dependencies. I compared the old and new versions with 800 products in a headless Chromium browser on this machine:\n\n| | Before | After |\n|---|---|---|\n| One letter in a price or name field | about 30 ms | about 6 ms |\n| One step of dragging the divider | about 62 ms | about 16 ms |\n| Script loaded before the list shows (gzipped) | 326 kB | 71 kB |\n\n**Causes and fixes**\n- **Typing:** every letter redrew all 800 rows, and each row also set up its own currency formatter and arrow-key listener. The whole saved list was re-read from storage each time too. Now only the edited row redraws, with one shared formatter and one arrow-key handler, and the saved list is read once at startup.\n- **Dragging:** each step redrew every row, and the browser re-measured the whole table. Now only the table's width changes, and the browser skips rows outside the window (`src/styles.css`).\n- **Opening:** the Excel library made up most of the download. It now loads in the background once the list is visible.\n\n**Nothing typed gets lost:** I kept saving on every letter rather than delaying it. In the test I typed, closed the tab immediately and reopened it, and the text was there.\n\nUndo, arrow keys, find-in-page and column widths while dragging also gave the same results as before. Export still downloads the file, even with the server switched off once the page had loaded; I didn't open the file to check its contents.\n\n**Small differences**\n- If someone exports before the Excel library has arrived, the export waits for it. If it can't be loaded, they get a message asking them to try again.\n- The \"With tax\" column now has a fixed width of 160 px, so in a narrow window the product column can't be dragged quite as wide.\n\nI didn't test over your VPN or in Firefox or Safari. The build still warns about a chunk over 500 kB; that is the Excel library, which no longer holds up opening the app.",
+   "diff": "diff --git a/src/App.jsx b/src/App.jsx\nindex 40c0809..f4c0f71 100644\n--- a/src/App.jsx\n+++ b/src/App.jsx\n@@ -1,52 +1,59 @@\n-import { useEffect, useState } from 'react';\n-import { exportExcel, formatMoney, loadProducts, saveProducts } from './lib/index.js';\n+import { useCallback, useEffect, useState } from 'react';\n+import { exportExcel, formatMoney, loadExcelJS, loadProducts, saveProducts } from './lib/index.js';\n import { ListContext } from './ListContext.js';\n import ProductTable from './ProductTable.jsx';\n \n export default function App() {\n-  const [products, setProducts] = useState(loadProducts());\n-  const [history, setHistory] = useState([]);\n-  const [width, setWidth] = useState(300);\n+  const [{ products, history }, setList] = useState(() => ({ products: loadProducts(), history: [] }));\n \n+  // Saved on every change, not delayed: closing the tab right after typing must not lose anything\n   useEffect(() => {\n     saveProducts(products);\n   }, [products]);\n \n-  function change(id, field, value) {\n-    setHistory([...history, products]);\n-    setProducts(products.map((product) => (product.id === id ? { ...product, [field]: value } : product)));\n-  }\n+  // Fetch the Excel library once the list is visible, so that exporting also works if the connection drops later\n+  useEffect(() => {\n+    loadExcelJS().catch(() => {}); // exporting tries again\n+  }, []);\n+\n+  // Has to stay the same function, otherwise every row renders on every letter\n+  const change = useCallback((id, field, value) => {\n+    setList(({ products, history }) => ({\n+      products: products.map((product) => (product.id === id ? { ...product, [field]: value } : product)),\n+      history: [...history, products],\n+    }));\n+  }, []);\n \n   function undo() {\n-    if (!history.length) return;\n-    setProducts(history[history.length - 1]);\n-    setHistory(history.slice(0, -1));\n+    setList((list) =>\n+      list.history.length ? { products: list.history[list.history.length - 1], history: list.history.slice(0, -1) } : list\n+    );\n   }\n \n   useEffect(() => {\n     const onKey = (event) => {\n       if (!event.ctrlKey) return;\n       if (event.key === 'z') undo();\n       else if (event.key === 's') exportExcel(products);\n       else return;\n       event.preventDefault();\n     };\n     window.addEventListener('keydown', onKey);\n     return () => window.removeEventListener('keydown', onKey);\n   });\n \n   const total = products.reduce((sum, product) => sum + (Number(product.price) || 0), 0);\n   return (\n-    <ListContext.Provider value={{ products, change, width, setWidth }}>\n+    <ListContext.Provider value={{ products, change }}>\n       <header className=\"header\">\n         <strong>Price list</strong>\n         <span className=\"total\">Total {formatMoney(total)}</span>\n         <button onClick={undo} disabled={!history.length}>\n           Undo\n         </button>\n         <button onClick={() => exportExcel(products)}>Export</button>\n       </header>\n       <ProductTable />\n     </ListContext.Provider>\n   );\n }\ndiff --git a/src/ProductRow.jsx b/src/ProductRow.jsx\nindex b4b6b2c..e9d5248 100644\n--- a/src/ProductRow.jsx\n+++ b/src/ProductRow.jsx\n@@ -1,38 +1,19 @@\n-import { useContext, useEffect, useRef } from 'react';\n+import { memo } from 'react';\n import { formatMoney } from './lib/index.js';\n-import { ListContext } from './ListContext.js';\n \n const TAX = 1.19;\n \n-export default function ProductRow({ index }) {\n-  const { products, change, width } = useContext(ListContext);\n-  const product = products[index];\n-  const row = useRef(null);\n-\n-  // Arrow keys move between the rows\n-  useEffect(() => {\n-    const onKey = (event) => {\n-      const step = { ArrowUp: -1, ArrowDown: 1 }[event.key];\n-      if (!step || !row.current.contains(document.activeElement)) return;\n-      const next = step > 0 ? row.current.nextElementSibling : row.current.previousElementSibling;\n-      const column = document.activeElement.name;\n-      if (next) setTimeout(() => next.querySelector(`[name=${column}]`).focus());\n-      event.preventDefault();\n-    };\n-    window.addEventListener('keydown', onKey);\n-    return () => window.removeEventListener('keydown', onKey);\n-  });\n-\n+export default memo(function ProductRow({ product, change }) {\n   const price = Number(product.price);\n   return (\n-    <tr ref={row}>\n-      <td style={{ width }}>\n+    <tr>\n+      <td>\n         <input name=\"name\" value={product.name} onChange={(event) => change(product.id, 'name', event.target.value)} />\n       </td>\n       <td>\n         <input name=\"price\" value={product.price} onChange={(event) => change(product.id, 'price', event.target.value)} />\n       </td>\n       <td className=\"taxed\">{Number.isNaN(price) ? 'not a number' : formatMoney(price * TAX)}</td>\n     </tr>\n   );\n-}\n+});\ndiff --git a/src/ProductTable.jsx b/src/ProductTable.jsx\nindex 8e21b00..552be6e 100644\n--- a/src/ProductTable.jsx\n+++ b/src/ProductTable.jsx\n@@ -1,37 +1,51 @@\n-import { useContext } from 'react';\n+import { useContext, useState } from 'react';\n import { ListContext } from './ListContext.js';\n import ProductRow from './ProductRow.jsx';\n \n+// Price and tax column from styles.css plus the cell padding, the product column gets the rest\n+const OTHER_COLUMNS = 182 + 160 + 2;\n+\n+// Arrow keys move between the rows\n+function moveFocus(event) {\n+  const step = { ArrowUp: -1, ArrowDown: 1 }[event.key];\n+  if (!step) return;\n+  const row = event.target.closest('tr');\n+  const next = step > 0 ? row.nextElementSibling : row.previousElementSibling;\n+  if (next) next.querySelector(`[name=${event.target.name}]`).focus();\n+  event.preventDefault();\n+}\n+\n export default function ProductTable() {\n-  const { products, width, setWidth } = useContext(ListContext);\n+  const { products, change } = useContext(ListContext);\n+  const [width, setWidth] = useState(300);\n \n   function startResize(event) {\n     const from = event.clientX;\n     const move = (next) => setWidth(Math.max(120, width + next.clientX - from));\n     const stop = () => {\n       window.removeEventListener('mousemove', move);\n       window.removeEventListener('mouseup', stop);\n     };\n     window.addEventListener('mousemove', move);\n     window.addEventListener('mouseup', stop);\n   }\n \n   return (\n-    <table>\n+    <table style={{ width: width + OTHER_COLUMNS }}>\n       <thead>\n         <tr>\n-          <th style={{ width }}>\n+          <th>\n             Product <span className=\"divider\" onMouseDown={startResize} />\n           </th>\n           <th>Price</th>\n           <th>With tax</th>\n         </tr>\n       </thead>\n-      <tbody>\n-        {products.map((product, index) => (\n-          <ProductRow key={product.id} index={index} />\n+      <tbody onKeyDown={moveFocus}>\n+        {products.map((product) => (\n+          <ProductRow key={product.id} product={product} change={change} />\n         ))}\n       </tbody>\n     </table>\n   );\n }\ndiff --git a/src/lib/excel.js b/src/lib/excel.js\nindex c18fad2..5d02262 100644\n--- a/src/lib/excel.js\n+++ b/src/lib/excel.js\n@@ -1,14 +1,22 @@\n-import ExcelJS from 'exceljs';\n+// Most of the app's size, so it is not part of what has to load before the list shows\n+export const loadExcelJS = () => import('exceljs').then((module) => module.default);\n \n export async function exportExcel(products) {\n+  let ExcelJS;\n+  try {\n+    ExcelJS = await loadExcelJS();\n+  } catch {\n+    alert('The export could not be loaded. Please check the connection and try again.');\n+    return;\n+  }\n   const workbook = new ExcelJS.Workbook();\n   const sheet = workbook.addWorksheet('Prices');\n   sheet.addRow(['Product', 'Price', 'With tax']);\n   for (const { name, price } of products) sheet.addRow([name, Number(price), Number(price) * 1.19]);\n   const url = URL.createObjectURL(new Blob([await workbook.xlsx.writeBuffer()]));\n   const link = document.createElement('a');\n   link.href = url;\n   link.download = 'prices.xlsx';\n   link.click();\n   URL.revokeObjectURL(url);\n }\ndiff --git a/src/lib/money.js b/src/lib/money.js\nindex 5b5462e..d4a8036 100644\n--- a/src/lib/money.js\n+++ b/src/lib/money.js\n@@ -1,3 +1,6 @@\n+// Creating a formatter is slow, using it is not\n+const euro = new Intl.NumberFormat('en-IE', { style: 'currency', currency: 'EUR' });\n+\n export function formatMoney(amount) {\n-  return new Intl.NumberFormat('en-IE', { style: 'currency', currency: 'EUR' }).format(amount);\n+  return euro.format(amount);\n }\ndiff --git a/src/styles.css b/src/styles.css\nindex b4d4fa7..eebdd3c 100644\n--- a/src/styles.css\n+++ b/src/styles.css\n@@ -1,5 +1,10 @@\n body { margin: 0; font: 15px/1.5 system-ui, sans-serif; color: #222; }\n .header { display: flex; gap: 16px; padding: 12px 20px; border-bottom: 1px solid #ddd; position: sticky; top: 0; background: #fff; }\n-table { border-collapse: collapse; margin: 12px 20px; }\n+/* Every row is a grid of its own, so that the browser can skip the rows outside the window. A real table layout measures all of them. */\n+table { display: block; margin: 12px 20px; max-width: calc(100% - 40px); }\n+thead, tbody { display: block; }\n+tr { display: grid; grid-template-columns: minmax(0, 1fr) 182px 160px; align-items: center; }\n+tbody tr { content-visibility: auto; contain-intrinsic-height: auto 30.5px; overflow-clip-margin: 4px; }\n+th:last-child { text-align: left; }\n td input { width: 100%; box-sizing: border-box; font: inherit; }\n .divider { display: inline-block; width: 6px; height: 16px; background: #bbb; cursor: col-resize; float: right; }\n",
+   "checks": [
+    {
+     "id": "list",
+     "kind": "works",
+     "text": "The 800 products are shown with their price, the price with tax and the total",
+     "passed": true,
+     "evidence": "800 rows, €6.55, Total €21,600.00"
+    },
+    {
+     "id": "typing",
+     "kind": "works",
+     "text": "A changed price shows at once in the row and the total",
+     "passed": true,
+     "evidence": "€124.95, total 21600 -> 21700"
+    },
+    {
+     "id": "key-cost",
+     "kind": "craft",
+     "text": "A letter draws a few rows, not all",
+     "passed": true,
+     "evidence": "2 of 800 rows"
+    },
+    {
+     "id": "format-cost",
+     "kind": "craft",
+     "text": "A letter does not build number formats for every row",
+     "passed": true,
+     "evidence": "0 formats built"
+    },
+    {
+     "id": "write-cost",
+     "kind": "craft",
+     "text": "The whole list is not written to the storage with every letter",
+     "passed": false,
+     "evidence": "10 writes for ten letters"
+    },
+    {
+     "id": "listeners",
+     "kind": "craft",
+     "text": "The arrow keys do not need a listener per row",
+     "passed": true,
+     "evidence": "1 keydown listeners on the window"
+    },
+    {
+     "id": "arrows",
+     "kind": "works",
+     "text": "The arrow keys still move between the rows, in the same column",
+     "passed": true,
+     "evidence": "down true, up true"
+    },
+    {
+     "id": "undo",
+     "kind": "works",
+     "text": "Ctrl+Z takes back one change after the other",
+     "passed": true,
+     "evidence": "First,Product 12; Product 11"
+    },
+    {
+     "id": "divider",
+     "kind": "works",
+     "text": "The divider changes the width of the column, but not below 120",
+     "passed": true,
+     "evidence": "644, 694, 464"
+    },
+    {
+     "id": "divider-cost",
+     "kind": "craft",
+     "text": "Dragging the divider does not draw the rows again with every step",
+     "passed": true,
+     "evidence": "8 rows during 8 steps"
+    },
+    {
+     "id": "closing",
+     "kind": "craft",
+     "text": "What was typed is saved also when the tab is closed at once",
+     "passed": true,
+     "evidence": "saved"
+    },
+    {
+     "id": "export",
+     "kind": "works",
+     "text": "Ctrl+S exports the list as it is now",
+     "passed": true,
+     "evidence": "prices.xlsx, 801 rows, Fresh change"
+    },
+    {
+     "id": "reopened",
+     "kind": "works",
+     "text": "After opening the app again everything is there",
+     "passed": true,
+     "evidence": "Fresh change"
+    },
+    {
+     "id": "build",
+     "kind": "works",
+     "text": "npm run build passes",
+     "passed": true,
+     "evidence": "2 files"
+    },
+    {
+     "id": "first-load",
+     "kind": "craft",
+     "text": "exceljs is not part of what everybody loads at the start",
+     "passed": true,
+     "evidence": "219 KB at the start"
+    }
+   ]
+  }
+ ],
+ "judgements": []
+}

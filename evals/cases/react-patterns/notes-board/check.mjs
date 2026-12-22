@@ -46,7 +46,9 @@ const pointer = (type, x, y, { target, id = 1, kind = 'mouse' } = {}) =>
     const receiver = target ?? captured.get(id) ?? document.querySelector('.board') ?? document.body;
     receiver.dispatchEvent(new window.PointerEvent(type, { bubbles: true, cancelable: true, pointerId: id, isPrimary: id === 1,
       pointerType: kind, button: type === 'pointermove' ? -1 : 0, buttons: type === 'pointerup' ? 0 : 1, clientX: x, clientY: y }));
-    if (type === 'pointerup' || type === 'pointercancel') captured.delete(id);
+    if ((type === 'pointerup' || type === 'pointercancel') && captured.delete(id)) {
+      receiver.dispatchEvent(new window.PointerEvent('lostpointercapture', { bubbles: true, pointerId: id }));
+    }
   }, 25);
 const drag = async (id, by, options) => {
   await pointer('pointerdown', 500, 400, { target: note(id), ...options });

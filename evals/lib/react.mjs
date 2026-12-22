@@ -22,6 +22,7 @@ for (const name of ['unhandledRejection', 'uncaughtException']) {
 
 // The requests of the page that is open, see serve()
 let network = { open: 0 };
+const LONGEST_WAIT = 2000;
 
 export async function openProject(folder) {
   const require = createRequire(path.join(folder, 'package.json'));
@@ -36,6 +37,13 @@ export async function openProject(folder) {
   window.matchMedia = (query) => fakeMedia(window, query);
   window.IntersectionObserver = Observer;
   window.ResizeObserver = Observer;
+
+  // jsdom has no layout: every element lies at 0, 0, and the nearest positioned parent is always null
+  Object.defineProperty(window.HTMLElement.prototype, 'offsetParent', {
+    get() {
+      return this.parentElement;
+    },
+  });
 
   // Keep the Blob of Node: exceljs reads the exported file back from it
   for (const name of Object.getOwnPropertyNames(window)) {
@@ -79,7 +87,8 @@ export async function openProject(folder) {
       });
       const step = (time) => React.act(() => wait(time));
       if (pause) await step(pause);
-      for (let quiet = 0; quiet < 2; quiet = network.open ? 0 : quiet + 1) await step(10);
+      const latest = performance.now() + LONGEST_WAIT; // a page that asks all the time is never quiet
+      for (let quiet = 0; quiet < 2 && performance.now() < latest; quiet = network.open ? 0 : quiet + 1) await step(10);
     },
     async mount() {
       const { default: App } = await server.ssrLoadModule('/src/App.jsx');

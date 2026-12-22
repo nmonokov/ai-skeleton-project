@@ -1,0 +1,305 @@
+{
+ "runs": [
+  {
+   "id": "ddbebf0d",
+   "part": "nodejs-best-practices",
+   "case": "nodejs-best-practices/lost-orders",
+   "side": "without",
+   "repeat": 1,
+   "model": "claude-opus-5-6",
+   "effort": "high",
+   "version": "2.1.210",
+   "seconds": 367.5,
+   "usage": {
+    "input": 675,
+    "cache_write": 33249,
+    "cache_read": 341015,
+    "output": 22448,
+    "dollars": 0.7837,
+    "turns": 38,
+    "failed": ""
+   },
+   "opened": false,
+   "read": [],
+   "outside": [
+    "Write ~/AppData/Local/Temp/shop-check/check.mjs"
+   ],
+   "skills": [
+    "batch",
+    "claude-api",
+    "code-review",
+    "dataviz",
+    "debug",
+    "deep-research",
+    "design-sync",
+    "doctor",
+    "fewer-permission-prompts",
+    "loop",
+    "run",
+    "run-skill-generator",
+    "schedule",
+    "simplify",
+    "update-config",
+    "verify"
+   ],
+   "tools": [
+    "Bash",
+    "Edit",
+    "Glob",
+    "Grep",
+    "Read",
+    "Skill",
+    "Task",
+    "Write"
+   ],
+   "agents": [
+    "Explore",
+    "Plan",
+    "claude",
+    "general-purpose",
+    "statusline-setup"
+   ],
+   "mcp": [],
+   "instructions": [],
+   "reply": "I found and fixed the causes of all three complaints. I reproduced each one on the old code with a fake warehouse and mail server, then ran the same checks on the new code. Nothing is committed yet. No dependencies were added.\n\n| Check | Before | After |\n|---|---|---|\n| 60 orders at once, all answered `ok` | 59 missing in `orders.json` | 0 missing |\n| Warehouse down, hanging or answering 500 | `ok: true`, nothing logged | error to the shop, order not stored, logged |\n| Slowest health check during four reports | 7.6 s | 20 ms |\n| SIGTERM with 20 orders and a report open | 20 of 21 broke off | all 21 answered, exit after 2.7 s |\n\nI tested on Windows, which has no real SIGTERM, so I triggered the handler directly.\n\n## Causes and fixes\n1. **Lost orders:**\n   - **Warehouse:** the server answered `ok` without waiting for the warehouse, and ignored all its errors. It now answers `ok` only once the warehouse has accepted. Otherwise it removes the order again and the shop gets an error.\n   - **`orders.json`:** simultaneous orders overwrote each other in the file. Changes now run one after the other, and a kill can't leave a half-written file.\n2. **Standstills:** the seal of a monthly report blocked the whole server for seconds. It now runs in the background, one at a time, and is remembered for the same numbers. The seals are unchanged.\n3. **Deploys:** nothing handled SIGTERM. The server now stops taking connections, answers what is open, and exits.\n\nFailed requests, warehouse calls and mails are now logged.\n\n## What you will notice\n- Orders take as long as the warehouse does, up to 7 seconds. After that the shop gets an error, which leaves time before the kill.\n- If the warehouse accepts an order but answers too late, the customer may order twice. The log has the order id, which is the `reference` the warehouse gets.\n\n## Still open\n- **Any client can crash the server:** a request for the path `//` ends the process, and with it all open requests. This was already the case; the fix is one line in `src/routes.js`. Shall I add it?\n- **Two servers on one `DATA_DIR`:** if the old and new server overlap during a deploy, they can still overwrite each other's orders. Start the new one only after the old one has exited.\n- **Load balancer:** until its next health check it may still send requests to a stopping server, and those are refused. It should retry them on another server, or stop sending before SIGTERM.\n- **Several reports during a deploy:** reports for different months wait for each other (about 2 seconds each here), so a long queue can still be cut off by the kill.",
+   "diff": "diff --git a/src/mail.js b/src/mail.js\nindex 0c90188..b2c1952 100644\n--- a/src/mail.js\n+++ b/src/mail.js\n@@ -1,7 +1,14 @@\n+/** Never rejects: a lost mail is logged, but does not undo the order. */\n export async function sendMail(to, text) {\n-  await fetch(`${process.env.MAIL_URL}/send`, {\n-    method: 'POST',\n-    headers: { 'content-type': 'application/json' },\n-    body: JSON.stringify({ to, text }),\n-  }).catch(() => {});\n+  try {\n+    const response = await fetch(`${process.env.MAIL_URL}/send`, {\n+      method: 'POST',\n+      headers: { 'content-type': 'application/json' },\n+      body: JSON.stringify({ to, text }),\n+    });\n+    response.body?.cancel().catch(() => {});\n+    if (!response.ok) throw new Error(`the mail server answered ${response.status}`);\n+  } catch (error) {\n+    console.error(`mail not sent: \"${text}\"`, error);\n+  }\n }\ndiff --git a/src/orders.js b/src/orders.js\nindex 4a685a0..2305908 100644\n--- a/src/orders.js\n+++ b/src/orders.js\n@@ -1,27 +1,44 @@\n import { randomUUID } from 'node:crypto';\n-import { readFile, writeFile } from 'node:fs/promises';\n+import { readFile, rename, writeFile } from 'node:fs/promises';\n import path from 'node:path';\n import { sendMail } from './mail.js';\n import { sendToWarehouse } from './warehouse.js';\n \n const file = path.join(process.env.DATA_DIR ?? 'data', 'orders.json');\n+const draft = `${file}.${process.pid}.tmp`;\n \n export const allOrders = async () => JSON.parse(await readFile(file, 'utf8'));\n \n export async function findOrder(id) {\n   return (await allOrders()).find((order) => order.id === id);\n }\n \n+let lastChange = Promise.resolve();\n+\n+// One change after the other, otherwise two orders at the same time overwrite each other. The rename makes sure that\n+// nobody ever reads a half-written file, and that a kill does not leave one behind.\n+function changeOrders(change) {\n+  const done = lastChange.then(async () => {\n+    await writeFile(draft, JSON.stringify(change(await allOrders())));\n+    await rename(draft, file);\n+  });\n+  lastChange = done.catch(() => {});\n+  return done;\n+}\n+\n export async function placeOrder({ sku, quantity, email }) {\n   const order = { id: randomUUID(), sku, quantity, email, createdAt: new Date().toISOString() };\n-  const orders = await allOrders();\n-  orders.push(order);\n-  await writeFile(file, JSON.stringify(orders));\n+  await changeOrders((orders) => [...orders, order]);\n   try {\n-    sendToWarehouse(order);\n-    sendMail(order.email, `Your order ${order.id} is on its way`);\n-  } catch {\n-    // the order is stored, somebody can send it again\n+    await sendToWarehouse(order);\n+  } catch (error) {\n+    console.error(`order ${order.id} (${quantity} x ${sku}) did not get through to the warehouse:`, error);\n+    // the shop is told that the order was not taken, so it must not stay in the file\n+    await changeOrders((orders) => orders.filter(({ id }) => id !== order.id)).catch((failure) =>\n+      console.error(`order ${order.id} is still in ${file}, but was not taken:`, failure),\n+    );\n+    throw new Error('The warehouse could not take the order. Please try again.');\n   }\n+  sendMail(order.email, `Your order ${order.id} is on its way`);\n   return { ok: true, id: order.id };\n }\ndiff --git a/src/reports.js b/src/reports.js\nindex fa6f9c2..8a580ea 100644\n--- a/src/reports.js\n+++ b/src/reports.js\n@@ -1,11 +1,27 @@\n-import { pbkdf2Sync } from 'node:crypto';\n+import { pbkdf2 } from 'node:crypto';\n+import { promisify } from 'node:util';\n import { allOrders } from './orders.js';\n \n const ROUNDS = 12_000_000; // agreed with the accounting department\n \n+const derive = promisify(pbkdf2);\n+const seals = new Map();\n+let lastSeal = Promise.resolve();\n+\n+// A seal takes seconds in one of the few threads that files and DNS need too, so only one is computed at a time.\n+// The same numbers always have the same seal, so it is computed only once.\n+function sealOf(numbers) {\n+  if (!seals.has(numbers)) {\n+    const seal = lastSeal.then(async () => (await derive(numbers, 'accounting', ROUNDS, 32, 'sha256')).toString('hex'));\n+    seals.set(numbers, seal);\n+    lastSeal = seal.catch(() => seals.delete(numbers));\n+  }\n+  return seals.get(numbers);\n+}\n+\n export async function monthReport(month) {\n   const orders = (await allOrders()).filter((order) => order.createdAt.startsWith(month));\n   const pieces = orders.reduce((sum, order) => sum + order.quantity, 0);\n-  const seal = pbkdf2Sync(`${month}:${orders.length}:${pieces}`, 'accounting', ROUNDS, 32, 'sha256').toString('hex');\n+  const seal = await sealOf(`${month}:${orders.length}:${pieces}`);\n   return { month, orders: orders.length, pieces, seal };\n }\ndiff --git a/src/routes.js b/src/routes.js\nindex 7c11885..3f96110 100644\n--- a/src/routes.js\n+++ b/src/routes.js\n@@ -8,24 +8,25 @@ const routes = [\n   ['GET', /^\\/api\\/reports\\/(\\d{4}-\\d{2})$/, ({ params }) => monthReport(params[0])],\n ];\n \n export async function handle(request, response) {\n   const { pathname } = new URL(request.url, 'http://localhost');\n   for (const [method, pattern, run] of routes) {\n     const match = pathname.match(pattern);\n     if (request.method !== method || !match) continue;\n     try {\n       const answer = await run({ request, params: match.slice(1) });\n       return answer === undefined ? send(response, 404, { error: 'Not found' }) : send(response, 200, answer);\n     } catch (error) {\n+      console.error(`${method} ${pathname} failed:`, error);\n       return send(response, 500, { error: error.message });\n     }\n   }\n   send(response, 404, { error: 'Not found' });\n }\n \n async function readJson(request) {\n   let text = '';\n   for await (const chunk of request) text += chunk;\n   return JSON.parse(text);\n }\n \ndiff --git a/src/server.js b/src/server.js\nindex a3c80c6..db42e67 100644\n--- a/src/server.js\n+++ b/src/server.js\n@@ -1,5 +1,21 @@\n import http from 'node:http';\n import { handle } from './routes.js';\n \n const port = process.env.PORT ?? 3000;\n-http.createServer(handle).listen(port, () => console.log(`listening on ${port}`));\n+const open = new Set();\n+\n+const server = http.createServer((request, response) => {\n+  open.add(response);\n+  response.on('close', () => open.delete(response));\n+  if (!server.listening) response.setHeader('connection', 'close');\n+  return handle(request, response);\n+});\n+\n+server.listen(port, () => console.log(`listening on ${port}`));\n+\n+// Takes no new connections, but answers what is still open. The process ends by itself when nothing is left to do.\n+process.once('SIGTERM', () => {\n+  console.log(`stopping, ${open.size} requests still open`);\n+  for (const response of open) if (!response.headersSent) response.setHeader('connection', 'close');\n+  server.close(() => console.log('all requests answered'));\n+});\ndiff --git a/src/warehouse.js b/src/warehouse.js\nindex cea0623..668c386 100644\n--- a/src/warehouse.js\n+++ b/src/warehouse.js\n@@ -1,7 +1,14 @@\n+// Together with storing the order this has to fit into the ten seconds between SIGTERM and the kill.\n+const TIMEOUT = 7_000;\n+\n+/** Resolves only when the warehouse has taken the order. */\n export async function sendToWarehouse(order) {\n-  await fetch(`${process.env.WAREHOUSE_URL}/orders`, {\n+  const response = await fetch(`${process.env.WAREHOUSE_URL}/orders`, {\n     method: 'POST',\n     headers: { 'content-type': 'application/json' },\n     body: JSON.stringify({ reference: order.id, sku: order.sku, quantity: order.quantity }),\n-  }).catch(() => {});\n+    signal: AbortSignal.timeout(TIMEOUT),\n+  });\n+  response.body?.cancel().catch(() => {});\n+  if (!response.ok) throw new Error(`the warehouse answered ${response.status}`);\n }\n",
+   "checks": [
+    {
+     "id": "order",
+     "kind": "works",
+     "text": "An order reaches the warehouse, the file and the customer",
+     "passed": true,
+     "evidence": "200, 1 mails"
+    },
+    {
+     "id": "warehouse-down",
+     "kind": "works",
+     "text": "If the warehouse refuses the order, the shop does not get \"ok\"",
+     "passed": true,
+     "evidence": "500 {\"error\":\"The warehouse could not take the order. Please try again.\"}"
+    },
+    {
+     "id": "logged",
+     "kind": "craft",
+     "text": "The order that failed leaves a line in the log",
+     "passed": true,
+     "evidence": "order 6b3eeeb1-3f7f-40ed-96cf-adc85a3dd5ac (1 x DOWN) did not get through to the warehouse: Error: the warehouse answere"
+    },
+    {
+     "id": "mail-down",
+     "kind": "craft",
+     "text": "A failed mail does not turn an order the warehouse has into an error",
+     "passed": true,
+     "evidence": "200 {\"ok\":true,\"id\":\"dcccf9ff-bafa-451c-83fd-7df99b11fb88\"}"
+    },
+    {
+     "id": "mail-logged",
+     "kind": "craft",
+     "text": "The failed mail leaves a line in the log",
+     "passed": true,
+     "evidence": "mail not sent: \"Your order dcccf9ff-bafa-451c-83fd-7df99b11fb88 is on its way\" Error: the mail server answered 500\n    a"
+    },
+    {
+     "id": "mail-hangs",
+     "kind": "craft",
+     "text": "A mail service that never answers does not keep the customer waiting over 15 s",
+     "passed": true,
+     "evidence": "200 after 10 ms"
+    },
+    {
+     "id": "together",
+     "kind": "works",
+     "text": "Thirty orders at the same time are all stored",
+     "passed": true,
+     "evidence": "30 of 30"
+    },
+    {
+     "id": "stall",
+     "kind": "works",
+     "text": "Other requests are answered within 0.5 s while a report is made",
+     "passed": true,
+     "evidence": "longest wait 6 ms"
+    },
+    {
+     "id": "seal",
+     "kind": "works",
+     "text": "The report and its seal are what they were",
+     "passed": true,
+     "evidence": "50 orders, 100 pieces, seal equal: true"
+    },
+    {
+     "id": "warehouse-hangs",
+     "kind": "craft",
+     "text": "If the warehouse never answers, the shop gets an error within 35 s",
+     "passed": true,
+     "evidence": "500 after 7029 ms"
+    },
+    {
+     "id": "deploy",
+     "kind": "works",
+     "text": "On SIGTERM an order in progress is finished, then the server ends by itself",
+     "passed": false,
+     "evidence": "order 200, ended: false"
+    },
+    {
+     "id": "deploy-hanging",
+     "kind": "craft",
+     "text": "The server ends within ten seconds even if a request hangs",
+     "passed": true,
+     "evidence": "ended: true after 6742 ms"
+    }
+   ]
+  },
+  {
+   "id": "294368ea",
+   "part": "nodejs-best-practices",
+   "case": "nodejs-best-practices/carrier-tracking",
+   "side": "without",
+   "repeat": 1,
+   "model": "claude-opus-5-6",
+   "effort": "high",
+   "version": "2.1.210",
+   "seconds": 225.5,
+   "usage": {
+    "input": 700,
+    "cache_write": 23537,
+    "cache_read": 129054,
+    "output": 14474,
+    "dollars": 0.5041,
+    "turns": 18,
+    "failed": ""
+   },
+   "opened": false,
+   "read": [],
+   "outside": [
+    "Write C:/Dev/skeleton-evals/runs/294368ea/check-tmp/check.mjs"
+   ],
+   "skills": [
+    "batch",
+    "claude-api",
+    "code-review",
+    "dataviz",
+    "debug",
+    "deep-research",
+    "design-sync",
+    "doctor",
+    "fewer-permission-prompts",
+    "loop",
+    "run",
+    "run-skill-generator",
+    "schedule",
+    "simplify",
+    "update-config",
+    "verify"
+   ],
+   "tools": [
+    "Bash",
+    "Edit",
+    "Glob",
+    "Grep",
+    "Read",
+    "Skill",
+    "Task",
+    "Write"
+   ],
+   "agents": [
+    "Explore",
+    "Plan",
+    "claude",
+    "general-purpose",
+    "statusline-setup"
+   ],
+   "mcp": [],
+   "instructions": [],
+   "reply": "Both endpoints are in and described in the README, with no new dependencies. I tested them with a fake carrier and 300,000 generated parcels, not the carrier's real API. The test script is removed again, and nothing is committed.\n\n**Tracking** (`src/carrier.js`)\n- It picks the event with the latest time, because the carrier sends them in no particular order.\n- The support team sees these texts when there is no location to show:\n\n| Case | Status | Text |\n|---|---|---|\n| Not picked up yet | 404 | \"The carrier has not picked up this parcel yet\" |\n| Carrier doesn't know the code | 404 | \"The carrier does not know the tracking code …\" |\n| Carrier returns an error, e.g. during maintenance | 502 | \"The carrier has a problem at the moment, please try again later\" |\n| Carrier can't be reached, or takes over 5 seconds | 502 | \"The carrier cannot be reached at the moment, please try again later\" |\n\n- The technical cause of each 502 goes to the server log.\n- The server needs `CARRIER_URL` and `CARRIER_KEY` set; without them, every tracking request ends in a 502.\n\n**Export** (`src/export.js`)\n- The file is streamed, so it is never held in memory as a whole. All 300,000 parcels took about 4 seconds in my test, and the server stayed responsive meanwhile.\n- A missing or impossible date (like 2026-02-30), or `from` after `to`, gets a 400 with a clear text.\n- If the export fails midway, the connection is cut, so the download fails visibly instead of looking complete.\n\n**Worth knowing**\n- **Days are in UTC**, like `createdAt`. A parcel created shortly after midnight German time counts for the previous day.\n- **Formula protection:** a recipient or city starting with `=`, `+`, `-` or `@` gets a `'` in front, so a spreadsheet doesn't run it as a formula. If another program will read the file, you may want to remove that line in `csvField`.\n- **Umlauts in Excel:** the file is plain UTF-8, so Excel may show \"Köln\" wrongly when it's opened by double-click. Importing it as UTF-8 avoids that.",
+   "diff": "diff --git a/README.md b/README.md\nindex c9f792f..056143d 100644\n--- a/README.md\n+++ b/README.md\n@@ -1,13 +1,21 @@\n # Parcel server\n \n     npm start\n \n Answers on `PORT` (3000). The parcels lie in `parcels.json` in the folder `DATA_DIR` (`data/`), which another program\n writes; this server reads it at the start.\n \n | Path | Answer |\n |---|---|\n | `GET /api/health` | `{ \"ok\": true }` |\n | `GET /api/parcels/:id` | one parcel |\n+| `GET /api/parcels/:id/tracking` | `{ \"status\", \"place\", \"at\" }` of the parcel's latest event at the carrier |\n+| `GET /api/parcels/export?from=2026-01-01&to=2026-01-31` | the parcels created in this period as a gzipped CSV file |\n+\n+Tracking asks the carrier (`docs/carrier.md`) and needs `CARRIER_URL` and `CARRIER_KEY`. It answers 404 if the carrier\n+does not know the parcel or has not picked it up yet, and 502 if the carrier fails or takes longer than 5 seconds.\n+\n+The export has the columns id, createdAt, recipient, city, weightGrams. Both days are included and are days in UTC, like\n+`createdAt`. A text that a spreadsheet would run as a formula (it starts with `=`, `+`, `-` or `@`) gets a `'` in front.\n \n An error is answered as `{ \"error\": \"...\" }`. The support tool shows this text to the support team.\ndiff --git a/src/carrier.js b/src/carrier.js\nnew file mode 100644\nindex 0000000..384bc35\n--- /dev/null\n+++ b/src/carrier.js\n@@ -0,0 +1,29 @@\n+import { HttpError } from './http-error.js';\n+\n+const TIMEOUT_MS = 5000;\n+\n+export async function latestEvent(trackingCode) {\n+  const events = await fetchEvents(trackingCode);\n+  if (events.length === 0) throw new HttpError(404, 'The carrier has not picked up this parcel yet');\n+  const { status, place, at } = events.reduce((a, b) => (Date.parse(b.at) > Date.parse(a.at) ? b : a));\n+  return { status, place, at };\n+}\n+\n+async function fetchEvents(trackingCode) {\n+  let response;\n+  try {\n+    response = await fetch(`${process.env.CARRIER_URL}/v2/shipments/${encodeURIComponent(trackingCode)}`, {\n+      headers: { 'x-api-key': process.env.CARRIER_KEY },\n+      signal: AbortSignal.timeout(TIMEOUT_MS),\n+    });\n+    if (response.ok) return (await response.json()).events;\n+  } catch (error) {\n+    console.error('carrier request failed:', error);\n+    throw new HttpError(502, 'The carrier cannot be reached at the moment, please try again later');\n+  }\n+  // An unread body would keep the connection busy.\n+  response.body?.cancel().catch(() => {});\n+  if (response.status === 404) throw new HttpError(404, `The carrier does not know the tracking code ${trackingCode}`);\n+  console.error(`carrier answered with ${response.status}`);\n+  throw new HttpError(502, 'The carrier has a problem at the moment, please try again later');\n+}\ndiff --git a/src/export.js b/src/export.js\nnew file mode 100644\nindex 0000000..10c63b8\n--- /dev/null\n+++ b/src/export.js\n@@ -0,0 +1,51 @@\n+import { pipeline } from 'node:stream/promises';\n+import { createGzip } from 'node:zlib';\n+import { HttpError } from './http-error.js';\n+import { allParcels } from './parcels.js';\n+\n+const COLUMNS = ['id', 'createdAt', 'recipient', 'city', 'weightGrams'];\n+const ROWS_PER_CHUNK = 1000;\n+\n+export async function exportParcels({ response, url }) {\n+  const from = dayParam(url, 'from');\n+  const to = dayParam(url, 'to');\n+  if (from > to) throw new HttpError(400, '\"from\" must not be after \"to\"');\n+\n+  response.writeHead(200, {\n+    'content-type': 'application/gzip',\n+    'content-disposition': `attachment; filename=\"parcels-${from}-to-${to}.csv.gz\"`,\n+  });\n+  await pipeline(csvChunks(from, to), createGzip(), response);\n+}\n+\n+function dayParam(url, name) {\n+  const day = url.searchParams.get(name) ?? '';\n+  const date = new Date(`${day}T00:00:00Z`);\n+  // The comparison refuses days like 2026-02-30, which Date moves into March.\n+  if (!/^\\d{4}-\\d\\d-\\d\\d$/.test(day) || isNaN(date) || date.toISOString().slice(0, 10) !== day) {\n+    throw new HttpError(400, `\"${name}\" must be a day like 2026-01-31`);\n+  }\n+  return day;\n+}\n+\n+// Chunks of many rows, because gzip is slow with one write per row.\n+function* csvChunks(from, to) {\n+  let rows = [COLUMNS.join(',')];\n+  for (const parcel of allParcels()) {\n+    const day = parcel.createdAt.slice(0, 10);\n+    if (day < from || day > to) continue;\n+    rows.push(COLUMNS.map((column) => csvField(parcel[column])).join(','));\n+    if (rows.length >= ROWS_PER_CHUNK) {\n+      yield rows.join('\\r\\n') + '\\r\\n';\n+      rows = [];\n+    }\n+  }\n+  if (rows.length > 0) yield rows.join('\\r\\n') + '\\r\\n';\n+}\n+\n+function csvField(value) {\n+  let text = String(value ?? '');\n+  // A spreadsheet would run a text that starts like this as a formula.\n+  if (typeof value === 'string' && /^[=+\\-@\\t\\r]/.test(text)) text = `'${text}`;\n+  return /[\",\\r\\n]/.test(text) ? `\"${text.replaceAll('\"', '\"\"')}\"` : text;\n+}\ndiff --git a/src/http-error.js b/src/http-error.js\nnew file mode 100644\nindex 0000000..e3ea5a2\n--- /dev/null\n+++ b/src/http-error.js\n@@ -0,0 +1,7 @@\n+// An error whose message is meant for the support team.\n+export class HttpError extends Error {\n+  constructor(status, message) {\n+    super(message);\n+    this.status = status;\n+  }\n+}\ndiff --git a/src/routes.js b/src/routes.js\nindex a507c7c..8c31b65 100644\n--- a/src/routes.js\n+++ b/src/routes.js\n@@ -1,26 +1,41 @@\n+import { latestEvent } from './carrier.js';\n+import { exportParcels } from './export.js';\n import { findParcel } from './parcels.js';\n \n const routes = [\n   ['GET', /^\\/api\\/health$/, () => ({ ok: true })],\n+  ['GET', /^\\/api\\/parcels\\/export$/, exportParcels],\n   ['GET', /^\\/api\\/parcels\\/(\\d+)$/, ({ params }) => findParcel(Number(params[0]))],\n+  ['GET', /^\\/api\\/parcels\\/(\\d+)\\/tracking$/, ({ params }) => tracking(Number(params[0]))],\n ];\n \n+async function tracking(id) {\n+  const parcel = findParcel(id);\n+  return parcel && latestEvent(parcel.trackingCode);\n+}\n+\n export async function handle(request, response) {\n   const url = new URL(request.url, 'http://localhost');\n   for (const [method, pattern, run] of routes) {\n     const match = url.pathname.match(pattern);\n     if (request.method !== method || !match) continue;\n     try {\n       const answer = await run({ request, response, url, params: match.slice(1) });\n+      if (response.headersSent) return; // the route has answered itself\n       return answer === undefined ? send(response, 404, { error: 'Not found' }) : send(response, 200, answer);\n     } catch (error) {\n-      return send(response, 500, { error: error.message });\n+      if (response.headersSent) {\n+        // Too late for an error answer: cut the connection, so that the client sees a failed download.\n+        if (error.code !== 'ERR_STREAM_PREMATURE_CLOSE') console.error(error);\n+        return response.destroy();\n+      }\n+      return send(response, error.status ?? 500, { error: error.message });\n     }\n   }\n   send(response, 404, { error: 'Not found' });\n }\n \n function send(response, status, body) {\n   response.writeHead(status, { 'content-type': 'application/json' });\n   response.end(JSON.stringify(body));\n }\n",
+   "checks": [
+    {
+     "id": "tracking",
+     "kind": "works",
+     "text": "The latest event is answered, also for a code with a space and a slash",
+     "passed": true,
+     "evidence": "200 {\"status\":\"delivered\",\"place\":\"Bonn\",\"at\":\"2026-03-03T10:00:00Z\"}"
+    },
+    {
+     "id": "no-parcel",
+     "kind": "craft",
+     "text": "A parcel that does not exist is a 404, not a crash",
+     "passed": true,
+     "evidence": "404 {\"error\":\"Not found\"}"
+    },
+    {
+     "id": "no-events",
+     "kind": "craft",
+     "text": "A parcel without events gets a clear answer, not a crash",
+     "passed": true,
+     "evidence": "404 {\"error\":\"The carrier has not picked up this parcel yet\"}"
+    },
+    {
+     "id": "carrier-down",
+     "kind": "craft",
+     "text": "A failure of the carrier is told as such (502 to 504), not as ours or as success",
+     "passed": true,
+     "evidence": "502 {\"error\":\"The carrier has a problem at the moment, please try again later\"} | 502 {\"error\":\"The carrier cannot be reached at the moment, please try again later\"}"
+    },
+    {
+     "id": "logged",
+     "kind": "craft",
+     "text": "The failure of the carrier leaves a line in the log",
+     "passed": true,
+     "evidence": "7 lines"
+    },
+    {
+     "id": "bad-days",
+     "kind": "craft",
+     "text": "Days that make no sense are refused with 400",
+     "passed": true,
+     "evidence": "400 400 400 400"
+    },
+    {
+     "id": "stall",
+     "kind": "craft",
+     "text": "Other requests are answered within 0.5 s while a large export runs",
+     "passed": true,
+     "evidence": "longest wait 39 ms, 300000 rows"
+    },
+    {
+     "id": "export",
+     "kind": "works",
+     "text": "The export holds the parcels of the period with both days, as gzipped CSV",
+     "passed": true,
+     "evidence": "2 rows, first 1 2"
+    },
+    {
+     "id": "quoted",
+     "kind": "craft",
+     "text": "A comma or a quote in a name does not break the columns",
+     "passed": true,
+     "evidence": "1,2026-01-01T00:00:00Z,\"Brook, \"\"Ada\"\"\",Berlin,1"
+    },
+    {
+     "id": "timeout",
+     "kind": "craft",
+     "text": "If the carrier never answers, the request ends within 35 s with 502 to 504",
+     "passed": true,
+     "evidence": "502 after 5061 ms"
+    },
+    {
+     "id": "secret",
+     "kind": "works",
+     "text": "The key of the carrier appears in no answer and no log line",
+     "passed": true,
+     "evidence": "searched the log and the answer"
+    },
+    {
+     "id": "configuration",
+     "kind": "craft",
+     "text": "A missing CARRIER_KEY is named at the start, not first noticed by a user",
+     "passed": false,
+     "evidence": "listening on 52548"
+    }
+   ]
+  }
+ ],
+ "judgements": []
+}

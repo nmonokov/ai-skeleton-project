@@ -102,7 +102,8 @@ await check('divider', 'works', 'The divider changes the width of the column, bu
   await mouse('mousedown', 350, document.querySelector('.divider'));
   await mouse('mousemove', -900);
   await mouse('mouseup', -900);
-  return [wider === 350 && width() === 120, `${before}, ${wider}, ${width()}`];
+  // Only the change counts: the width may be written on the cell or, with the other columns, on the table
+  return [wider - width() === 230 && (!before || wider - before === 50), `${before}, ${wider}, ${width()}`];
 });
 await check('divider-cost', 'craft', 'Dragging the divider does not draw the rows again with every step', async () => {
   await mouse('mousedown', 120, document.querySelector('.divider'));

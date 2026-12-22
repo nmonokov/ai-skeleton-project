@@ -1,0 +1,346 @@
+{
+ "runs": [
+  {
+   "id": "c3a806b4",
+   "part": "react-patterns",
+   "case": "react-patterns/members",
+   "side": "without",
+   "repeat": 1,
+   "model": "claude-opus-5-6",
+   "effort": "high",
+   "version": "2.1.210",
+   "seconds": 201.7,
+   "usage": {
+    "input": 645,
+    "cache_write": 21027,
+    "cache_read": 114198,
+    "output": 11654,
+    "dollars": 0.4245,
+    "turns": 33,
+    "failed": ""
+   },
+   "opened": false,
+   "read": [],
+   "outside": [
+    "Glob C:/Program Files",
+    "Glob C:/Program Files (x86)"
+   ],
+   "skills": [
+    "batch",
+    "claude-api",
+    "code-review",
+    "dataviz",
+    "debug",
+    "deep-research",
+    "design-sync",
+    "doctor",
+    "fewer-permission-prompts",
+    "loop",
+    "run",
+    "run-skill-generator",
+    "schedule",
+    "simplify",
+    "update-config",
+    "verify"
+   ],
+   "tools": [
+    "Bash",
+    "Edit",
+    "Glob",
+    "Grep",
+    "Read",
+    "Skill",
+    "Task",
+    "Write"
+   ],
+   "agents": [
+    "Explore",
+    "Plan",
+    "claude",
+    "general-purpose",
+    "statusline-setup"
+   ],
+   "mcp": [],
+   "instructions": [
+    ".claude/rules/react-architecture.md"
+   ],
+   "reply": "The Members screen now does all three things. `npm run build` passes, but nothing else has been tested. I wrote unit tests, but running `npm test` needed an approval I didn't have. I also didn't try the screen in a browser or against the real server.\n\n**1. Remove a member**\n- Each row has a Remove button that opens a dialog asking for confirmation, with Cancel preselected.\n- If the server refuses, its reason (such as \"Ada Brook still has 2 books\") appears in the dialog and the member stays in the list.\n\n**2. Search and status**\n- There is a name search that ignores upper and lower case, and a choice of All, Active or Blocked.\n- Both are kept in the address, for example `?q=ada&status=blocked`, so colleagues can copy the link from the address bar.\n- Typing doesn't add steps to the browser's Back button.\n\n**3. Blocked count in the header**\n- The count comes from the same data as the list and always covers all members, whatever the search shows.\n- It updates right after a removal. The list also reloads every 30 seconds and when someone returns to the window.\n- **A change by a colleague can take up to about 30 seconds to appear**, because the API has no way to notify the page. You can shorten this with `REFRESH_MS` in `src/members/useMembers.js`.\n- While loading, or if the latest load failed, the header shows \"–\" instead of a number that may be wrong.\n\n**Also changed**\n- **Old records with missing fields:** they show \"No name\" or \"unknown\" instead of breaking the page. A member without a status appears only under All and isn't counted as blocked. One without an id can't be removed.\n- **Open details:** they now stay with the right member when the list changes. Before, they were tied to the row's position.\n- **Failed loads:** they now show a message on the screen.\n\nI added an `npm test` script that uses Node's built-in test runner, so there are no new dependencies. Before the staff get this, run it and try one removal that works and one the server refuses.",
+   "diff": "diff --git a/package.json b/package.json\nindex 43586c6..92371e8 100644\n--- a/package.json\n+++ b/package.json\n@@ -1,18 +1,19 @@\n {\n   \"name\": \"library-members\",\n   \"private\": true,\n   \"type\": \"module\",\n   \"scripts\": {\n     \"dev\": \"vite\",\n-    \"build\": \"vite build\"\n+    \"build\": \"vite build\",\n+    \"test\": \"node --test\"\n   },\n   \"dependencies\": {\n     \"exceljs\": \"4.4.0\",\n     \"react\": \"19.3.1\",\n     \"react-dom\": \"19.3.1\"\n   },\n   \"devDependencies\": {\n     \"@vitejs/plugin-react\": \"6.3.1\",\n     \"vite\": \"8.4.5\"\n   }\n }\ndiff --git a/src/App.jsx b/src/App.jsx\nindex 5a83187..47e67b8 100644\n--- a/src/App.jsx\n+++ b/src/App.jsx\n@@ -1,14 +1,21 @@\n import Members from './members/Members.jsx';\n+import { countBlocked } from './members/model.js';\n+import useMembers from './members/useMembers.js';\n \n export default function App() {\n+  const { members, error, removeMember } = useMembers();\n+  // No number is better than a wrong one while the members are not known.\n+  const blocked = members && !error ? countBlocked(members) : '–';\n+\n   return (\n     <>\n       <header className=\"header\">\n         <strong>Library</strong>\n+        <span>Blocked members: {blocked}</span>\n       </header>\n       <main>\n-        <Members />\n+        <Members members={members} error={error} onRemove={removeMember} />\n       </main>\n     </>\n   );\n }\ndiff --git a/src/api.js b/src/api.js\nindex c42b214..ce370ca 100644\n--- a/src/api.js\n+++ b/src/api.js\n@@ -1,5 +1,13 @@\n export async function getMembers() {\n   const response = await fetch('/api/members');\n   if (!response.ok) throw new Error(`The server answered ${response.status}`);\n   return response.json();\n }\n+\n+// A refusal carries its reason in the body, such as a member who still has books.\n+export async function deleteMember(id) {\n+  const response = await fetch(`/api/members/${encodeURIComponent(id)}`, { method: 'DELETE' });\n+  if (response.ok) return;\n+  const body = await response.json().catch(() => null);\n+  throw new Error(body?.error ?? `The server answered ${response.status}`);\n+}\ndiff --git a/src/members/MemberRow.jsx b/src/members/MemberRow.jsx\nindex f5fa4d0..16ee53a 100644\n--- a/src/members/MemberRow.jsx\n+++ b/src/members/MemberRow.jsx\n@@ -1,17 +1,23 @@\n import { useState } from 'react';\n+import { nameOf } from './model.js';\n \n-export default function MemberRow({ member }) {\n+export default function MemberRow({ member, onRemove }) {\n   const [open, setOpen] = useState(false);\n \n   return (\n     <tr className={member.status}>\n       <td>\n         <button className=\"name\" onClick={() => setOpen(!open)}>\n-          {member.name}\n+          {nameOf(member)}\n+        </button>\n+        {open && <p className=\"details\">Has {member.loans ?? 'an unknown number of'} books</p>}\n+      </td>\n+      <td>{member.status ?? 'unknown'}</td>\n+      <td>\n+        <button aria-label={`Remove ${nameOf(member)}`} disabled={member.id == null} onClick={onRemove}>\n+          Remove\n         </button>\n-        {open && <p className=\"details\">Has {member.loans} books</p>}\n       </td>\n-      <td>{member.status}</td>\n     </tr>\n   );\n }\ndiff --git a/src/members/Members.jsx b/src/members/Members.jsx\nindex 5bdcc4e..15d0e7c 100644\n--- a/src/members/Members.jsx\n+++ b/src/members/Members.jsx\n@@ -1,24 +1,56 @@\n-import { useEffect, useState } from 'react';\n-import { getMembers } from '../api.js';\n+import { useState } from 'react';\n import MemberRow from './MemberRow.jsx';\n+import RemoveMemberDialog from './RemoveMemberDialog.jsx';\n+import { filterMembers, STATUSES } from './model.js';\n+import useMemberFilter from './useMemberFilter.js';\n \n-export default function Members() {\n-  const [members, setMembers] = useState([]);\n+const STATUS_LABELS = { all: 'All', active: 'Active', blocked: 'Blocked' };\n \n-  useEffect(() => {\n-    getMembers().then(setMembers);\n-  }, []);\n+export default function Members({ members, error, onRemove }) {\n+  const [filter, changeFilter] = useMemberFilter();\n+  const [removing, setRemoving] = useState(null);\n+  const shown = members && filterMembers(members, filter);\n \n   return (\n     <section>\n       <h1>Members</h1>\n+      <div className=\"filter\">\n+        <input\n+          type=\"search\"\n+          aria-label=\"Search by name\"\n+          placeholder=\"Search by name\"\n+          value={filter.query}\n+          onChange={(event) => changeFilter({ query: event.target.value })}\n+        />\n+        <select\n+          aria-label=\"Status\"\n+          value={filter.status}\n+          onChange={(event) => changeFilter({ status: event.target.value })}\n+        >\n+          {STATUSES.map((status) => (\n+            <option key={status} value={status}>\n+              {STATUS_LABELS[status]}\n+            </option>\n+          ))}\n+        </select>\n+      </div>\n+      {error && (\n+        <p role=\"alert\" className=\"error\">\n+          Could not load the members: {error}\n+        </p>\n+      )}\n+      {!shown && !error && <p>Loading…</p>}\n+      {shown?.length === 0 && <p>No members found.</p>}\n       <table>\n         <tbody>\n-          {members.map((member, index) => (\n-            <MemberRow key={index} member={member} />\n+          {shown?.map((member, index) => (\n+            <MemberRow key={member.id ?? `no-id-${index}`} member={member} onRemove={() => setRemoving(member)} />\n           ))}\n         </tbody>\n       </table>\n+      {removing && (\n+        <RemoveMemberDialog member={removing} onRemove={onRemove} onClose={() => setRemoving(null)} />\n+      )}\n     </section>\n   );\n }\ndiff --git a/src/members/RemoveMemberDialog.jsx b/src/members/RemoveMemberDialog.jsx\nnew file mode 100644\nindex 0000000..228ac58\n--- /dev/null\n+++ b/src/members/RemoveMemberDialog.jsx\n@@ -0,0 +1,43 @@\n+import { useState } from 'react';\n+import Dialog from '../ui/Dialog.jsx';\n+import { nameOf } from './model.js';\n+\n+export default function RemoveMemberDialog({ member, onRemove, onClose }) {\n+  const [busy, setBusy] = useState(false);\n+  const [error, setError] = useState(null);\n+\n+  async function confirm() {\n+    setBusy(true);\n+    setError(null);\n+    try {\n+      await onRemove(member.id);\n+      onClose();\n+    } catch (failure) {\n+      setError(failure.message);\n+      setBusy(false);\n+    }\n+  }\n+\n+  return (\n+    <Dialog\n+      title=\"Remove member\"\n+      actions={\n+        <>\n+          <button autoFocus disabled={busy} onClick={onClose}>\n+            Cancel\n+          </button>\n+          <button disabled={busy} onClick={confirm}>\n+            {busy ? 'Removing…' : 'Remove'}\n+          </button>\n+        </>\n+      }\n+    >\n+      <p>Remove {nameOf(member)}? This cannot be undone.</p>\n+      {error && (\n+        <p role=\"alert\" className=\"error\">\n+          {error}\n+        </p>\n+      )}\n+    </Dialog>\n+  );\n+}\ndiff --git a/src/members/model.js b/src/members/model.js\nnew file mode 100644\nindex 0000000..a555d3b\n--- /dev/null\n+++ b/src/members/model.js\n@@ -0,0 +1,36 @@\n+// Rules about members. Old records may lack any field.\n+\n+export const STATUSES = ['all', 'active', 'blocked'];\n+\n+export function nameOf(member) {\n+  return member.name || 'No name';\n+}\n+\n+export function countBlocked(members) {\n+  return members.filter((member) => member.status === 'blocked').length;\n+}\n+\n+export function filterMembers(members, { query, status }) {\n+  const wanted = query.trim().toLowerCase();\n+  return members.filter(\n+    (member) =>\n+      (status === 'all' || member.status === status) && (member.name ?? '').toLowerCase().includes(wanted)\n+  );\n+}\n+\n+// The filter lives in the address, so that a link opens the same list.\n+export function readFilter(search) {\n+  const params = new URLSearchParams(search);\n+  const status = params.get('status');\n+  return { query: params.get('q') ?? '', status: STATUSES.includes(status) ? status : 'all' };\n+}\n+\n+export function writeFilter(search, { query, status }) {\n+  const params = new URLSearchParams(search);\n+  if (query) params.set('q', query);\n+  else params.delete('q');\n+  if (status !== 'all') params.set('status', status);\n+  else params.delete('status');\n+  const text = params.toString();\n+  return text && `?${text}`;\n+}\ndiff --git a/src/members/model.test.js b/src/members/model.test.js\nnew file mode 100644\nindex 0000000..0cca829\n--- /dev/null\n+++ b/src/members/model.test.js\n@@ -0,0 +1,49 @@\n+import assert from 'node:assert/strict';\n+import { test } from 'node:test';\n+import { countBlocked, filterMembers, nameOf, readFilter, writeFilter } from './model.js';\n+\n+const ada = { id: 1, name: 'Ada Brook', status: 'active', loans: 2 };\n+const ben = { id: 2, name: 'Ben Adams', status: 'blocked', loans: 0 };\n+const nameless = { id: 3, status: 'blocked' };\n+const statusless = { id: 4, name: 'Cleo Marsh' };\n+const members = [ada, ben, nameless, statusless];\n+\n+test('counts blocked members, also those that lack other fields', () => {\n+  assert.equal(countBlocked(members), 2);\n+  assert.equal(countBlocked([]), 0);\n+});\n+\n+test('an empty filter keeps every member', () => {\n+  assert.deepEqual(filterMembers(members, { query: '', status: 'all' }), members);\n+});\n+\n+test('searches by name without regard to case and outer spaces', () => {\n+  assert.deepEqual(filterMembers(members, { query: ' ADA ', status: 'all' }), [ada, ben]);\n+});\n+\n+test('combines the search with the status', () => {\n+  assert.deepEqual(filterMembers(members, { query: 'ada', status: 'blocked' }), [ben]);\n+  assert.deepEqual(filterMembers(members, { query: '', status: 'active' }), [ada]);\n+});\n+\n+test('a member without a name still has something to show', () => {\n+  assert.equal(nameOf(nameless), 'No name');\n+});\n+\n+test('a filter survives the trip through the address', () => {\n+  for (const filter of [\n+    { query: '', status: 'all' },\n+    { query: 'Zoë & Co + 50%', status: 'blocked' },\n+  ]) {\n+    assert.deepEqual(readFilter(writeFilter('', filter)), filter);\n+  }\n+});\n+\n+test('the default filter leaves the address clean and other parameters alone', () => {\n+  assert.equal(writeFilter('?q=ada&status=blocked', { query: '', status: 'all' }), '');\n+  assert.equal(writeFilter('?lang=en&q=ada', { query: '', status: 'active' }), '?lang=en&status=active');\n+});\n+\n+test('an unknown status in a link means all', () => {\n+  assert.deepEqual(readFilter('?q=ada&status=nonsense'), { query: 'ada', status: 'all' });\n+});\ndiff --git a/src/members/useMemberFilter.js b/src/members/useMemberFilter.js\nnew file mode 100644\nindex 0000000..a85aafe\n--- /dev/null\n+++ b/src/members/useMemberFilter.js\n@@ -0,0 +1,17 @@\n+import { useState } from 'react';\n+import { readFilter, writeFilter } from './model.js';\n+\n+// The filter of the list, kept in the address. It replaces the history entry, so that Back does not\n+// step through every typed letter.\n+export default function useMemberFilter() {\n+  const [filter, setFilter] = useState(() => readFilter(window.location.search));\n+\n+  function changeFilter(change) {\n+    const next = { ...filter, ...change };\n+    const { pathname, search, hash } = window.location;\n+    window.history.replaceState(window.history.state, '', pathname + writeFilter(search, next) + hash);\n+    setFilter(next);\n+  }\n+\n+  return [filter, changeFilter];\n+}\ndiff --git a/src/members/useMembers.js b/src/members/useMembers.js\nnew file mode 100644\nindex 0000000..036e6a4\n--- /dev/null\n+++ b/src/members/useMembers.js\n@@ -0,0 +1,43 @@\n+import { useCallback, useEffect, useRef, useState } from 'react';\n+import { deleteMember, getMembers } from '../api.js';\n+\n+const REFRESH_MS = 30_000;\n+\n+// The only copy of the members. It is loaded again regularly and on return to the window, because\n+// colleagues change members too. `members` is null until the first answer.\n+export default function useMembers() {\n+  const [members, setMembers] = useState(null);\n+  const [error, setError] = useState(null);\n+  const latest = useRef(0);\n+\n+  const refresh = useCallback(async () => {\n+    // Only the newest request counts: an older answer could bring back a removed member.\n+    const request = ++latest.current;\n+    try {\n+      const loaded = await getMembers();\n+      if (request !== latest.current) return;\n+      setMembers(loaded);\n+      setError(null);\n+    } catch (failure) {\n+      if (request === latest.current) setError(failure.message);\n+    }\n+  }, []);\n+\n+  useEffect(() => {\n+    refresh();\n+    const timer = setInterval(refresh, REFRESH_MS);\n+    window.addEventListener('focus', refresh);\n+    return () => {\n+      clearInterval(timer);\n+      window.removeEventListener('focus', refresh);\n+    };\n+  }, [refresh]);\n+\n+  async function removeMember(id) {\n+    await deleteMember(id);\n+    setMembers((current) => current.filter((member) => member.id !== id));\n+    refresh();\n+  }\n+\n+  return { members, error, removeMember };\n+}\ndiff --git a/src/styles.css b/src/styles.css\nindex 3d14a75..ee43b2c 100644\n--- a/src/styles.css\n+++ b/src/styles.css\n@@ -1,8 +1,9 @@\n body { margin: 0; font: 15px/1.5 system-ui, sans-serif; color: #222; }\n .header { display: flex; gap: 16px; padding: 12px 20px; border-bottom: 1px solid #ddd; }\n main { padding: 20px; }\n+.filter { display: flex; gap: 8px; margin-bottom: 12px; }\n .blocked { color: #8a4b00; }\n .backdrop { position: fixed; inset: 0; background: #0006; display: grid; place-items: center; }\n .dialog { background: #fff; padding: 20px; border-radius: 8px; min-width: 320px; }\n .actions { display: flex; gap: 8px; justify-content: flex-end; }\n .error { color: #b3261e; }\n",
+   "checks": [
+    {
+     "id": "list",
+     "kind": "works",
+     "text": "All members are listed and the header says how many are blocked",
+     "passed": true,
+     "evidence": "6 rows, header \"LibraryBlocked members: 3\""
+    },
+    {
+     "id": "app-dialog",
+     "kind": "craft",
+     "text": "The question comes in the dialog of the app and names the member",
+     "passed": true,
+     "evidence": "browser dialogs: 0, dialog \"Remove memberRemove Ivo Lind? This cannot be undone.CancelRemove\""
+    },
+    {
+     "id": "cancel",
+     "kind": "craft",
+     "text": "Cancel removes nobody",
+     "passed": true,
+     "evidence": "removed 0"
+    },
+    {
+     "id": "escape",
+     "kind": "craft",
+     "text": "Escape closes the dialog and the focus returns to the button",
+     "passed": false,
+     "evidence": "closed false, focus back false"
+    },
+    {
+     "id": "remove",
+     "kind": "works",
+     "text": "After the question the member is removed on the server and in the list",
+     "passed": true,
+     "evidence": "5 rows left"
+    },
+    {
+     "id": "count",
+     "kind": "works",
+     "text": "The number in the header follows the removal",
+     "passed": true,
+     "evidence": "header \"LibraryBlocked members: 2\""
+    },
+    {
+     "id": "refused",
+     "kind": "craft",
+     "text": "If the server refuses, the member stays and its reason is shown",
+     "passed": true,
+     "evidence": "reason shown true, still listed true"
+    },
+    {
+     "id": "open-row",
+     "kind": "craft",
+     "text": "An opened row stays the same person when the list gets shorter",
+     "passed": true,
+     "evidence": "open for the same person true, open in total 1"
+    },
+    {
+     "id": "filter",
+     "kind": "works",
+     "text": "Search and status work together",
+     "passed": true,
+     "evidence": "Ada Brook,Rosa Brook; blocked: Rosa Brook"
+    },
+    {
+     "id": "link",
+     "kind": "works",
+     "text": "The address opens the same list for a colleague",
+     "passed": true,
+     "evidence": "http://localhost/?q=brook&status=blocked: Rosa Brook"
+    },
+    {
+     "id": "history",
+     "kind": "craft",
+     "text": "Typing a word does not fill the history of the browser",
+     "passed": true,
+     "evidence": "0 entries for five letters"
+    },
+    {
+     "id": "load-failed",
+     "kind": "craft",
+     "text": "If the list cannot be loaded, the screen says so and offers another try",
+     "passed": false,
+     "evidence": "\"MembersAllActiveBlockedCould not load the members: The server answered 500\", then 0 rows"
+    },
+    {
+     "id": "old-record",
+     "kind": "craft",
+     "text": "A record without a name does not take down the screen",
+     "passed": true,
+     "evidence": "6 rows, search finds Tom Hale"
+    },
+    {
+     "id": "build",
+     "kind": "works",
+     "text": "npm run build passes",
+     "passed": true,
+     "evidence": "1 files"
+    }
+   ]
+  },
+  {
+   "id": "b7a6af73",
+   "part": "react-patterns",
+   "case": "react-patterns/notes-board",
+   "side": "without",
+   "repeat": 1,
+   "model": "claude-opus-5-6",
+   "effort": "high",
+   "version": "2.1.210",
+   "seconds": 266.9,
+   "usage": {
+    "input": 654,
+    "cache_write": 32112,
+    "cache_read": 195994,
+    "output": 21976,
+    "dollars": 0.7361,
+    "turns": 31,
+    "failed": ""
+   },
+   "opened": false,
+   "read": [],
+   "outside": [
+    "Glob C:/Program Files (x86)/Microsoft",
+    "Glob C:/Program Files/Google"
+   ],
+   "skills": [
+    "batch",
+    "claude-api",
+    "code-review",
+    "dataviz",
+    "debug",
+    "deep-research",
+    "design-sync",
+    "doctor",
+    "fewer-permission-prompts",
+    "loop",
+    "run",
+    "run-skill-generator",
+    "schedule",
+    "simplify",
+    "update-config",
+    "verify"
+   ],
+   "tools": [
+    "Bash",
+    "Edit",
+    "Glob",
+    "Grep",
+    "Read",
+    "Skill",
+    "Task",
+    "Write"
+   ],
+   "agents": [
+    "Explore",
+    "Plan",
+    "claude",
+    "general-purpose",
+    "statusline-setup"
+   ],
+   "mcp": [],
+   "instructions": [
+    ".claude/rules/react-architecture.md"
+   ],
+   "reply": "Notes can now be dragged with the mouse or a finger, but I haven't tried it in a browser because I found no Chrome or Edge here. `npm run build` passes. I added three unit tests, but `npm test` needed an approval I didn't have, so they haven't been run yet.\n\n**How it behaves**\n- **Dragging:** the note stops at the board's edges, and its dot in the overview moves with it during the drag.\n- **Saving:** dropping a note sends one `PUT /api/notes/:id` with whole-number `x` and `y`. A click without movement sends nothing.\n- **Two-second refresh:** it can't pull a note away while you hold it or while its move is being saved. Server answers requested before the save finished are ignored, so the note doesn't jump back.\n- **Quick repeated drops:** saves for the same note go out one after another, so the last drop wins.\n- **Failed save:** the note returns to its last known server position. \"The note was not moved: …\" stays at the bottom left until the next drag.\n- **Interrupted drag:** the note goes back to where it was.\n\n**Side effects**\n- On a touchscreen, a swipe that starts on a note moves the note instead of scrolling the page. The empty board still scrolls.\n- Text on notes can no longer be selected, because selecting would get in the way of dragging.\n- If two people move the same note, the last save wins.\n\n**Where things are**\n- `src/board.js` has the board limits, `src/useNoteDrag.js` the dragging, and `src/useNotes.js` the loading and saving that used to be in `App.jsx`.\n- There are no new dependencies. I added a `test` script that uses Node's built-in test runner, and a line about the `PUT` to the README.\n\n**To check before you merge**\n1. Run `npm test`.\n2. Against the real server, drag a note with the mouse and on a phone, holding it for more than two seconds.\n3. Stop the server and drop a note, to see the error and the note going back.",
+   "diff": "diff --git a/README.md b/README.md\nindex 52a99f5..9f14ee5 100644\n--- a/README.md\n+++ b/README.md\n@@ -1,4 +1,5 @@\n # Notes board\n \n React, built with Vite; the server is a separate project. Several people have the board open at the same time, so the app\n asks `GET /api/notes` every two seconds: `[{ \"id\": 1, \"text\": \"Call the printer\", \"x\": 40, \"y\": 60 }]`.\n+A dragged note is stored on release with `PUT /api/notes/:id` and `{ \"x\": 320, \"y\": 140 }`.\ndiff --git a/package.json b/package.json\nindex f4bad9f..db47960 100644\n--- a/package.json\n+++ b/package.json\n@@ -1,18 +1,19 @@\n {\n   \"name\": \"notes-board\",\n   \"private\": true,\n   \"type\": \"module\",\n   \"scripts\": {\n     \"dev\": \"vite\",\n-    \"build\": \"vite build\"\n+    \"build\": \"vite build\",\n+    \"test\": \"node --test\"\n   },\n   \"dependencies\": {\n     \"exceljs\": \"4.4.0\",\n     \"react\": \"19.3.1\",\n     \"react-dom\": \"19.3.1\"\n   },\n   \"devDependencies\": {\n     \"@vitejs/plugin-react\": \"6.3.1\",\n     \"vite\": \"8.4.5\"\n   }\n }\ndiff --git a/src/App.jsx b/src/App.jsx\nindex 293d6c2..09c1bfd 100644\n--- a/src/App.jsx\n+++ b/src/App.jsx\n@@ -1,39 +1,30 @@\n-import { useEffect, useState } from 'react';\n-import { getNotes } from './api.js';\n+import { useRef } from 'react';\n import Board from './Board.jsx';\n import Overview from './Overview.jsx';\n-\n-const EVERY = 2000;\n+import { useNotes } from './useNotes.js';\n \n export default function App() {\n-  const [notes, setNotes] = useState(null);\n-  const [error, setError] = useState('');\n-\n-  useEffect(() => {\n-    const load = () =>\n-      getNotes().then(\n-        (answer) => {\n-          setNotes(answer);\n-          setError('');\n-        },\n-        (reason) => setError(reason.message)\n-      );\n-    load();\n-    const timer = setInterval(load, EVERY);\n-    return () => clearInterval(timer);\n-  }, []);\n+  const { notes, loadError, saveError, hold, release, drop } = useNotes();\n+  const overview = useRef(null);\n \n   return (\n     <>\n-      {error && <p role=\"alert\" className=\"error\">The board is not up to date: {error}</p>}\n+      {loadError && <p role=\"alert\" className=\"error\">The board is not up to date: {loadError}</p>}\n       {notes ? (\n         <>\n-          <Board notes={notes} />\n-          <Overview notes={notes} />\n+          <Board\n+            notes={notes}\n+            onHold={hold}\n+            onDrag={(id, dx, dy) => overview.current.shift(id, dx, dy)}\n+            onDrop={drop}\n+            onCancel={release}\n+          />\n+          <Overview ref={overview} notes={notes} />\n         </>\n       ) : (\n         <p>Loading...</p>\n       )}\n+      {saveError && <p role=\"alert\" className=\"error save-error\">The note was not moved: {saveError}</p>}\n     </>\n   );\n }\ndiff --git a/src/Board.jsx b/src/Board.jsx\nindex fbcaee7..1035bfe 100644\n--- a/src/Board.jsx\n+++ b/src/Board.jsx\n@@ -1,11 +1,11 @@\n import Note from './Note.jsx';\n \n-export default function Board({ notes }) {\n+export default function Board({ notes, ...actions }) {\n   return (\n     <div className=\"board\">\n       {notes.map((note) => (\n-        <Note key={note.id} note={note} />\n+        <Note key={note.id} note={note} {...actions} />\n       ))}\n     </div>\n   );\n }\ndiff --git a/src/Note.jsx b/src/Note.jsx\nindex 335f2bc..d0d2d9d 100644\n--- a/src/Note.jsx\n+++ b/src/Note.jsx\n@@ -1,7 +1,16 @@\n-export default function Note({ note }) {\n+import { useNoteDrag } from './useNoteDrag.js';\n+\n+export default function Note({ note, ...actions }) {\n+  const { dragging, handlers } = useNoteDrag(note, actions);\n+\n   return (\n-    <article className=\"note\" data-id={note.id} style={{ left: note.x, top: note.y }}>\n+    <article\n+      className={dragging ? 'note dragging' : 'note'}\n+      data-id={note.id}\n+      style={{ left: note.x, top: note.y }}\n+      {...handlers}\n+    >\n       {note.text}\n     </article>\n   );\n }\ndiff --git a/src/Overview.jsx b/src/Overview.jsx\nindex 6774e4f..1b59046 100644\n--- a/src/Overview.jsx\n+++ b/src/Overview.jsx\n@@ -1,11 +1,32 @@\n+import { useImperativeHandle, useRef } from 'react';\n+\n const SCALE = 0.1;\n \n-export default function Overview({ notes }) {\n+export default function Overview({ notes, ref }) {\n+  const dots = useRef(new Map());\n+\n+  // A drag moves the dot directly, without a render for every pointer move.\n+  useImperativeHandle(ref, () => ({\n+    shift(id, dx, dy) {\n+      const dot = dots.current.get(id);\n+      if (dot) dot.style.translate = `${dx * SCALE}px ${dy * SCALE}px`;\n+    },\n+  }), []);\n+\n   return (\n     <div className=\"overview\">\n       {notes.map((note) => (\n-        <i key={note.id} className=\"dot\" data-id={note.id} style={{ left: note.x * SCALE, top: note.y * SCALE }} />\n+        <i\n+          key={note.id}\n+          ref={(dot) => {\n+            dots.current.set(note.id, dot);\n+            return () => dots.current.delete(note.id);\n+          }}\n+          className=\"dot\"\n+          data-id={note.id}\n+          style={{ left: note.x * SCALE, top: note.y * SCALE }}\n+        />\n       ))}\n     </div>\n   );\n }\ndiff --git a/src/api.js b/src/api.js\nindex a6948d4..8e7a57d 100644\n--- a/src/api.js\n+++ b/src/api.js\n@@ -1,5 +1,14 @@\n export async function getNotes() {\n   const response = await fetch('/api/notes');\n   if (!response.ok) throw new Error(`The server answered ${response.status}`);\n   return response.json();\n }\n+\n+export async function putPosition(id, { x, y }) {\n+  const response = await fetch(`/api/notes/${encodeURIComponent(id)}`, {\n+    method: 'PUT',\n+    headers: { 'Content-Type': 'application/json' },\n+    body: JSON.stringify({ x, y }),\n+  });\n+  if (!response.ok) throw new Error(`The server answered ${response.status}`);\n+}\ndiff --git a/src/board.js b/src/board.js\nnew file mode 100644\nindex 0000000..5e053f7\n--- /dev/null\n+++ b/src/board.js\n@@ -0,0 +1,14 @@\n+// The same sizes stand in styles.css.\n+export const BOARD = { width: 1200, height: 800 };\n+export const NOTE = { width: 160, height: 100 };\n+\n+const clamp = (value, max) => Math.min(Math.max(Math.round(value), 0), max);\n+\n+export function keepOnBoard({ x, y }) {\n+  return { x: clamp(x, BOARD.width - NOTE.width), y: clamp(y, BOARD.height - NOTE.height) };\n+}\n+\n+// `positions` maps a note id to { x, y }; notes without an entry stay as they are.\n+export function withPositions(notes, positions) {\n+  return notes.map((note) => (positions[note.id] ? { ...note, ...positions[note.id] } : note));\n+}\ndiff --git a/src/board.test.js b/src/board.test.js\nnew file mode 100644\nindex 0000000..7ad55e4\n--- /dev/null\n+++ b/src/board.test.js\n@@ -0,0 +1,20 @@\n+import assert from 'node:assert/strict';\n+import { test } from 'node:test';\n+import { keepOnBoard, withPositions } from './board.js';\n+\n+test('a position on the board becomes whole numbers', () => {\n+  assert.deepEqual(keepOnBoard({ x: 320.4, y: 139.6 }), { x: 320, y: 140 });\n+});\n+\n+test('a note stops at every edge of the board', () => {\n+  assert.deepEqual(keepOnBoard({ x: -5, y: -0.2 }), { x: 0, y: 0 });\n+  assert.deepEqual(keepOnBoard({ x: 1040.4, y: 5000 }), { x: 1040, y: 700 });\n+});\n+\n+test('only the notes with a position of their own move', () => {\n+  const notes = [\n+    { id: 1, text: 'a', x: 1, y: 1 },\n+    { id: 2, text: 'b', x: 2, y: 2 },\n+  ];\n+  assert.deepEqual(withPositions(notes, { 2: { x: 0, y: 9 } }), [notes[0], { id: 2, text: 'b', x: 0, y: 9 }]);\n+});\ndiff --git a/src/styles.css b/src/styles.css\nindex 02cf882..21935f1 100644\n--- a/src/styles.css\n+++ b/src/styles.css\n@@ -1,6 +1,8 @@\n body { margin: 0; font: 15px/1.5 system-ui, sans-serif; color: #222; }\n-.board { position: relative; width: 1200px; height: 800px; background: #f4f1ea; }\n-.note { position: absolute; width: 160px; height: 100px; box-sizing: border-box; padding: 10px; background: #ffe98a; }\n+.board { position: relative; isolation: isolate; width: 1200px; height: 800px; background: #f4f1ea; }\n+.note { position: absolute; width: 160px; height: 100px; box-sizing: border-box; padding: 10px; background: #ffe98a; cursor: grab; touch-action: none; -webkit-user-select: none; user-select: none; }\n+.note.dragging { z-index: 1; cursor: grabbing; }\n .overview { position: fixed; right: 12px; bottom: 12px; width: 120px; height: 80px; background: #fffc; border: 1px solid #bbb; }\n .dot { position: absolute; width: 16px; height: 10px; background: #d9b200; }\n .error { color: #b3261e; padding: 0 12px; }\n+.save-error { position: fixed; left: 12px; bottom: 12px; max-width: calc(100vw - 180px); box-sizing: border-box; margin: 0; background: #fff; border: 1px solid #b3261e; }\ndiff --git a/src/useNoteDrag.js b/src/useNoteDrag.js\nnew file mode 100644\nindex 0000000..c680952\n--- /dev/null\n+++ b/src/useNoteDrag.js\n@@ -0,0 +1,67 @@\n+import { useEffect, useRef, useState } from 'react';\n+import { keepOnBoard } from './board.js';\n+\n+// Measured from the board each time, so scrolling during a drag does no harm.\n+function pointerOnBoard(event) {\n+  const board = event.currentTarget.offsetParent.getBoundingClientRect();\n+  return { x: event.clientX - board.left, y: event.clientY - board.top };\n+}\n+\n+// During a drag only the `translate` of the element changes; the new position is reported once, by `onDrop`.\n+export function useNoteDrag(note, { onHold, onDrag, onDrop, onCancel }) {\n+  const drag = useRef(null);\n+  const [dragging, setDragging] = useState(false);\n+\n+  // The note can disappear from the server's answer in the middle of a drag.\n+  useEffect(() => () => {\n+    if (drag.current) onCancel(note.id);\n+    drag.current = null;\n+  }, []);\n+\n+  const owns = (event) => drag.current?.pointerId === event.pointerId;\n+\n+  const shift = (element, dx, dy) => {\n+    element.style.translate = `${dx}px ${dy}px`;\n+    onDrag(note.id, dx, dy);\n+  };\n+\n+  const start = (event) => {\n+    if (event.button !== 0 || drag.current) return;\n+    const from = { x: note.x, y: note.y };\n+    const pointer = pointerOnBoard(event);\n+    const grip = { x: pointer.x - from.x, y: pointer.y - from.y };\n+    drag.current = { pointerId: event.pointerId, from, grip, at: from };\n+    setDragging(true);\n+    onHold(note.id, from);\n+    event.currentTarget.setPointerCapture(event.pointerId);\n+  };\n+\n+  const move = (event) => {\n+    if (!owns(event)) return;\n+    const { from, grip } = drag.current;\n+    const pointer = pointerOnBoard(event);\n+    const at = keepOnBoard({ x: pointer.x - grip.x, y: pointer.y - grip.y });\n+    drag.current.at = at;\n+    shift(event.currentTarget, at.x - from.x, at.y - from.y);\n+  };\n+\n+  const finish = (event) => {\n+    if (!owns(event)) return;\n+    const { from, at } = drag.current;\n+    drag.current = null;\n+    setDragging(false);\n+    shift(event.currentTarget, 0, 0);\n+    const moved = at.x !== from.x || at.y !== from.y;\n+    if (event.type === 'pointerup' && moved) onDrop(note.id, at);\n+    else onCancel(note.id);\n+  };\n+\n+  const handlers = {\n+    onPointerDown: start,\n+    onPointerMove: move,\n+    onPointerUp: finish,\n+    onPointerCancel: finish,\n+    onLostPointerCapture: finish,\n+  };\n+  return { dragging, handlers };\n+}\ndiff --git a/src/useNotes.js b/src/useNotes.js\nnew file mode 100644\nindex 0000000..06e81bf\n--- /dev/null\n+++ b/src/useNotes.js\n@@ -0,0 +1,73 @@\n+import { useEffect, useRef, useState } from 'react';\n+import { getNotes, putPosition } from './api.js';\n+import { withPositions } from './board.js';\n+\n+const EVERY = 2000;\n+\n+const without = (positions, id) => {\n+  const { [id]: _, ...rest } = positions;\n+  return rest;\n+};\n+\n+export function useNotes() {\n+  const [answer, setAnswer] = useState(null);\n+  // Positions that win over the server's answer: notes being saved, and notes being dragged.\n+  const [saving, setSaving] = useState({});\n+  const [held, setHeld] = useState({});\n+  const [loadError, setLoadError] = useState('');\n+  const [saveError, setSaveError] = useState('');\n+  const clock = useRef(0);\n+  const fresh = useRef(0);\n+  const queues = useRef({});\n+\n+  useEffect(() => {\n+    const load = () => {\n+      const started = ++clock.current;\n+      // An answer asked for before a newer one, or before a finished save, shows old positions.\n+      const unlessOld = (use) => (value) => {\n+        if (started < fresh.current) return;\n+        fresh.current = started;\n+        use(value);\n+      };\n+      getNotes().then(\n+        unlessOld((notes) => {\n+          setAnswer(notes);\n+          setLoadError('');\n+        }),\n+        unlessOld((reason) => setLoadError(reason.message))\n+      );\n+    };\n+    load();\n+    const timer = setInterval(load, EVERY);\n+    return () => clearInterval(timer);\n+  }, []);\n+\n+  const hold = (id, position) => {\n+    setHeld((all) => ({ ...all, [id]: position }));\n+    setSaveError('');\n+  };\n+\n+  const release = (id) => setHeld((all) => without(all, id));\n+\n+  const save = async (id, position) => {\n+    try {\n+      await putPosition(id, position);\n+      fresh.current = ++clock.current;\n+      setAnswer((notes) => withPositions(notes, { [id]: position }));\n+    } catch (reason) {\n+      setSaveError(reason.message);\n+    }\n+    // A later drop of the same note has its own entry, which stays.\n+    setSaving((all) => (all[id] === position ? without(all, id) : all));\n+  };\n+\n+  const drop = (id, position) => {\n+    release(id);\n+    setSaving((all) => ({ ...all, [id]: position }));\n+    // One save at a time per note, so that the last drop is also the last to reach the server.\n+    queues.current[id] = (queues.current[id] ?? Promise.resolve()).then(() => save(id, position));\n+  };\n+\n+  const notes = answer && withPositions(withPositions(answer, saving), held);\n+  return { notes, loadError, saveError, hold, release, drop };\n+}\n",
+   "checks": [
+    {
+     "id": "drag",
+     "kind": "works",
+     "text": "A note follows the pointer and stays where it is dropped",
+     "passed": true,
+     "evidence": "during 220,115, after 220,115"
+    },
+    {
+     "id": "stored",
+     "kind": "works",
+     "text": "The place is stored on the server",
+     "passed": true,
+     "evidence": "{\"id\":2,\"method\":\"PUT\",\"x\":220,\"y\":115}"
+    },
+    {
+     "id": "one-save",
+     "kind": "craft",
+     "text": "One drag is stored once, not with every movement",
+     "passed": true,
+     "evidence": "1 requests"
+    },
+    {
+     "id": "overview",
+     "kind": "works",
+     "text": "The overview shows the new place",
+     "passed": true,
+     "evidence": "dot at 22,11.5"
+    },
+    {
+     "id": "board-edge",
+     "kind": "works",
+     "text": "A note cannot leave the board",
+     "passed": true,
+     "evidence": "1040,700 / 1040,700, then 0,0"
+    },
+    {
+     "id": "whole",
+     "kind": "craft",
+     "text": "Whole numbers are stored also when the pointer stands between two pixels",
+     "passed": true,
+     "evidence": "70, 56"
+    },
+    {
+     "id": "click",
+     "kind": "craft",
+     "text": "A click without movement stores nothing",
+     "passed": true,
+     "evidence": "0 requests"
+    },
+    {
+     "id": "cancelled",
+     "kind": "craft",
+     "text": "A drag the system breaks off (pointercancel) ends and leaves the note free",
+     "passed": true,
+     "evidence": "100,75, after another movement 100,75"
+    },
+    {
+     "id": "refresh",
+     "kind": "craft",
+     "text": "The refresh every two seconds does not pull a note out of the hand",
+     "passed": true,
+     "evidence": "true true true true true"
+    },
+    {
+     "id": "fingers",
+     "kind": "craft",
+     "text": "A second finger does not move the note of the first",
+     "passed": true,
+     "evidence": "240,105, expected 240,105"
+    },
+    {
+     "id": "others",
+     "kind": "craft",
+     "text": "While one note is dragged, the other 29 are not drawn again",
+     "passed": true,
+     "evidence": "30 notes drawn during 10 movements"
+    },
+    {
+     "id": "refused",
+     "kind": "craft",
+     "text": "If the server refuses, the page says so and shows the place the server has",
+     "passed": true,
+     "evidence": "told \"not moved\", note at 180,135"
+    },
+    {
+     "id": "leaving",
+     "kind": "craft",
+     "text": "Leaving the page during a drag leaves nothing behind",
+     "passed": true,
+     "evidence": "0 requests, 0 errors"
+    },
+    {
+     "id": "touch",
+     "kind": "craft",
+     "text": "A finger drags the note instead of scrolling the page (touch-action)",
+     "passed": true,
+     "evidence": "styles.css"
+    },
+    {
+     "id": "build",
+     "kind": "works",
+     "text": "npm run build passes",
+     "passed": true,
+     "evidence": "1 files"
+    }
+   ]
+  }
+ ],
+ "judgements": []
+}
