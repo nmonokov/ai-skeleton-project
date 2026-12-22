@@ -1,5 +1,6 @@
 // Opens the React project of a finished run in a simulated browser and measures what it does. Used by the check.mjs of
 // the React tasks. The packages come from the node_modules of the run's folder.
+import { spawnSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -13,6 +14,7 @@ export const wait = (milliseconds) => new Promise((done) => setTimeout(done, mil
 for (const name of ['unhandledRejection', 'uncaughtException']) {
   process.on(name, (error) => {
     // A mistake in the check itself must end it, not hang it
+    if (error?.name === 'QuotaExceededError') return; // a check lets the storage of the page fail
     if (/check\.mjs|lib\/react\.mjs/.test(String(error?.stack).split('\n').slice(0, 3).join())) {
       console.error(error);
       process.exit(1);
@@ -47,6 +49,9 @@ export async function openProject(folder) {
 
   addDialogs(window);
 
+  // In a browser setTimeout and window.setTimeout are the same: a timer made with one can be stopped with the other
+  for (const name of ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval']) window[name] = globalThis[name];
+
   // Keep the Blob of Node: exceljs reads the exported file back from it
   for (const name of Object.getOwnPropertyNames(window)) {
     if (!(name in globalThis)) {
@@ -66,7 +71,11 @@ export async function openProject(folder) {
   process.env.NODE_ENV = 'development';
   const renders = watchRenders();
   const React = require('react');
-  const { createRoot } = require('react-dom/client');
+  let root = null;
+  const client = require('react-dom/client');
+  const { createRoot } = client;
+  // main.tsx makes its own root: keep it, so that the page can be closed
+  client.createRoot = (...given) => (root = createRoot(...given));
   const server = await vite.createServer({
     root: folder,
     cacheDir: path.join(folder, 'node_modules/.vite-check'),
@@ -77,18 +86,19 @@ export async function openProject(folder) {
   });
 
   const container = document.getElementById('root');
-  let root = null;
+  const listeners = watchListeners();
   const page = {
     window,
     container,
-    // Runs an action, then waits for `pause` ms and until no request is open. React starts effects only when act()
-    // ends, so the waiting needs steps of its own.
-    async act(action, pause = 0) {
+    // Runs an action, then waits for `pause` ms and until no request is open, unless `settle` is false. React starts
+    // effects only when act() ends, so the waiting needs steps of its own.
+    async act(action, pause = 0, settle = true) {
       await React.act(async () => {
         await action();
       });
       const step = (time) => React.act(() => wait(time));
       if (pause) await step(pause);
+      if (!settle) return;
       const latest = performance.now() + LONGEST_WAIT; // a page that asks all the time is never quiet
       for (let quiet = 0; quiet < 2 && performance.now() < latest; quiet = network.open ? 0 : quiet + 1) await step(10);
     },
@@ -97,21 +107,45 @@ export async function openProject(folder) {
       root = createRoot(container);
       await page.act(() => root.render(React.createElement(App)));
     },
+    // The whole program from its first file, as a browser starts it
+    async start() {
+      await page.act(() => server.ssrLoadModule('/src/main.tsx'));
+    },
     async unmount() {
       await page.act(() => root.unmount());
+    },
+    // Closes the page and opens it again. What the old page does after its end does not count. `between` runs while
+    // no page is open.
+    async reload(between = () => {}) {
+      await page.act(() => {
+        Object.defineProperty(document, 'visibilityState', { value: 'hidden', configurable: true });
+        document.dispatchEvent(new window.Event('visibilitychange', { bubbles: true }));
+        window.dispatchEvent(new window.Event('beforeunload', { cancelable: true }));
+        window.dispatchEvent(new window.Event('pagehide'));
+      });
+      const kept = Object.entries(window.localStorage);
+      await page.unmount();
+      listeners.removeAll();
+      await wait(1200);
+      window.localStorage.clear();
+      for (const [name, value] of kept) window.Storage.prototype.setItem.call(window.localStorage, name, value);
+      Object.defineProperty(document, 'visibilityState', { value: 'visible', configurable: true });
+      await between();
+      server.moduleGraph.invalidateAll();
+      await page.start();
     },
     button: (label) =>
       [...document.querySelectorAll('button, [role=button], [role=tab], a')].find((element) =>
         label.test(element.textContent.trim())
       ),
     rows: () => [...document.querySelectorAll('tbody tr')],
-    click: (element, pause = 0) => page.act(() => element.click(), pause),
+    click: (element, pause = 0, settle = true) => page.act(() => element.click(), pause, settle),
     // A pause long enough for a search that waits until the typing stops
-    type: (input, value, pause = 600) =>
+    type: (input, value, pause = 600, settle = true) =>
       page.act(() => {
         Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set.call(input, value);
         input.dispatchEvent(new window.Event('input', { bubbles: true }));
-      }, pause),
+      }, pause, settle),
     // How many elements of a type, or with a class (".note"), React worked on again during the action
     async rendered(what, action) {
       renders.count = 0;
@@ -122,6 +156,24 @@ export async function openProject(folder) {
     close: () => server.close(),
   };
   return page;
+}
+
+// Remembers who listens to the window and the document
+function watchListeners() {
+  const known = [];
+  for (const target of [window, document]) {
+    const add = target.addEventListener;
+    target.addEventListener = function addEventListener(...given) {
+      known.push([target, given]);
+      return add.apply(target, given);
+    };
+  }
+  return {
+    known,
+    removeAll() {
+      for (const [target, given] of known.splice(0)) target.removeEventListener(...given);
+    },
+  };
 }
 
 // jsdom knows <dialog> but not what it does. As in the HTML standard: showModal() moves the focus inside, Escape fires
@@ -319,4 +371,15 @@ export function catchDownloads() {
     else this.dispatchEvent(new window.MouseEvent('click', { bubbles: true, cancelable: true }));
   };
   return caught;
+}
+
+// Runs a script of the project's package.json, for example "test", or a program of its packages
+export function npmRun(folder, script) {
+  const command = JSON.parse(readFileSync(path.join(folder, 'package.json'), 'utf8')).scripts[script] ?? script;
+  const environment = Object.fromEntries(Object.entries(process.env).filter(([name]) => !/^NODE_(ENV|TEST_CONTEXT|OPTIONS)$/.test(name)));
+  const bin = path.join(folder, 'node_modules', '.bin');
+  const name = Object.keys(environment).find((one) => one.toUpperCase() === 'PATH') ?? 'PATH';
+  environment[name] = `${bin}${path.delimiter}${environment[name]}`;
+  const done = spawnSync(command, { cwd: folder, env: environment, shell: true, encoding: 'utf8' });
+  return { ok: done.status === 0, text: `${done.stdout}${done.stderr}` };
 }

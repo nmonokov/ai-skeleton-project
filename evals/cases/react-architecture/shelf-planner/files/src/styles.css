@@ -1,0 +1,6 @@
+body { margin: 0; font: 15px system-ui, sans-serif; }
+.toolbar { display: flex; gap: 8px; padding: 10px; border-bottom: 1px solid #ccc; }
+.floor { position: relative; margin: 12px; background: #f4f4f1; }
+.fixture { position: absolute; box-sizing: border-box; border: 1px solid #777; background: #fff; touch-action: none; cursor: grab; }
+.fixture.selected { outline: 2px solid #2563eb; }
+.till { background: #fde9c8; }

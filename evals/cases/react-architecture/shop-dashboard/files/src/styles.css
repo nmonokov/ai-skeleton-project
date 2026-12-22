@@ -1,0 +1,5 @@
+body { margin: 0; font: 15px system-ui, sans-serif; background: #f4f4f1; }
+header { display: flex; align-items: center; gap: 12px; padding: 8px 16px; }
+.tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 12px; padding: 16px; }
+.tile { background: #fff; border: 1px solid #ddd; border-radius: 6px; padding: 12px; }
+.value { font-size: 32px; margin: 0; }

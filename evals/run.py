@@ -39,7 +39,8 @@ RUN_DOLLARS = 6
 CHECK_SECONDS = 180
 TOOLS = "Read,Write,Edit,Glob,Grep,Bash,Skill,Agent"
 ALLOWED = [
-    "Read", "Glob", "Grep", "Skill", "Agent", "Bash(npm run *)", "Bash(npx vite *)", "Bash(node *)", "Bash(ls *)",
+    "Read", "Glob", "Grep", "Skill", "Agent", "Bash(npm run *)", "Bash(npm test*)", "Bash(npx vite *)", "Bash(npx tsc *)",
+    "Bash(node *)", "Bash(ls *)",
     "Bash(cat *)", "Bash(git diff *)", "Bash(git status *)", "Bash(git log *)", "Bash(python *)",
 ]
 # The name of the role in both arms of an agent test, so that the name gives nothing away
