@@ -1,7 +1,6 @@
 # AI Skeleton Project: design
 
-Status: approved with the owner's changes of 2026-12-22 (phases, categories, dashboard at once; one folder for
-documents, Claude Code only, nothing forced on small projects).
+This page says how the project works and why it is built this way. How to use it: [README](../README.md).
 
 The skeleton is a GitHub repository that projects take their way of working from. It holds a catalog of reusable parts
 (skills, agents, rules), a script that brings them into a new or existing project, and Project Harness: a script that
@@ -13,13 +12,13 @@ work is split into short sessions and everything important is in files: a sessio
 compaction never happens. The categories, the size of a task, the one place for each fact and the hand-off all serve
 this.
 
-## 1. What the reference projects show
+## 1. The problems it answers
 
-Earlier projects of the owner, of different kinds, showed the same patterns:
+Projects that ran for weeks with Claude Code, without this harness, showed the same patterns:
 
 | Observation | Consequence here |
 |---|---|
-| Agents that talk through files leave many step files for each task | One file per task. Agents report in their reply, never in a file |
+| Agents that talk through files leave many step files for each task | One file per task, its result included. Agents report in their reply, never in a file |
 | Limits written as prose do not hold; finished plans were longer than the rule allowed | A script checks every limit |
 | Issues multiply faster than they are fixed when every problem is filed at once | A problem is solved inside the task; an issue is the exception and needs a reason |
 | The same topic is described in several places, in different words, despite a written rule | One topic has one page, and the script refuses the second (section 6) |
@@ -33,7 +32,8 @@ Earlier projects of the owner, of different kinds, showed the same patterns:
    harness on top of Claude Code, the agent harness that runs the model, its tools and permissions.
 3. **Bootstrap**: `ADOPT.md` and `bootstrap.py`. The person opens their own project in Claude Code and points Claude at
    `ADOPT.md`, which says what to ask, how to pick parts by size and theme and what to adapt. The script does the
-   copying.
+   copying. A clone of this repository would carry the whole catalog into every project, and a project that exists
+   already could not use it.
 
 The harness is Python, standard library only, copied into the project's `harness/` folder. Hooks and a fresh clone then
 work without an install. Its files carry checksums; `harness upgrade` replaces them from the skeleton. The skeleton's
@@ -177,13 +177,15 @@ repeated command leaves the project intact.
 | `task new / split / claim / progress / block / unblock / release / cancel / complete` | Moves a task through its life |
 | `issue new / close` | Refuses an issue without severity and the reason the current task cannot solve it; shows similar open ones |
 | `context T-0012` | Prints the minimum reading list for a task |
-| `where "<fact>"`, `kb new` | Finds the page that owns a topic and the discovery documents about it, or creates a page |
+| `where "<fact>"`, `kb new / confirm` | Finds the page that owns a topic and the discovery documents about it, creates a page, or says that one is still true |
+| `discovery new` | Creates a document of a category other than Tasks |
 | `category add`, `session open / prompt / handoff` | Manages categories and sessions: numbers, titles, briefs, hand-off. `open --start` starts one from the terminal |
 | `brief` | What a new session sees first: state, its category, where knowledge lives |
 | `sync` | Fetches `main` from `origin`, if there is one, and brings it into the worktree; pushes only if `push` is on |
 | `check [--secrets]` | Validates the whole project; the git hooks use it, too (section 8). `--secrets` searches the history too |
 | `github status / connect`, `cleanup` | Shows how the copy on GitHub stands, connects one, lists or removes merged branches and worktrees |
 | `install-git-hook` | Installs the git hooks, once in each clone |
+| `render`, `upgrade` | Builds the overviews again; replaces `harness/` with the version of the skeleton |
 | `serve` | Starts the dashboard and opens it in the browser |
 
 ### Starting a task
@@ -314,7 +316,8 @@ Game (main session)
   with that session's next action. An idle session sees it when it resumes.
 - **At the end:** the first to finish merges. The second cannot complete until it has merged the new `main` and passed
   the checks again.
-- **Shared branch** for two sessions that need each other's unfinished code: postponed, see section 15.
+- **No shared branch** for two sessions that need each other's unfinished code: neither could validate its own work while
+  the other one changes it.
 
 ## 11. Dashboard
 
@@ -354,16 +357,13 @@ places are marked `ADAPT:` in the text, and `check` fails while a marker is left
 | Core, recommended | skills `stop-slop`, `cold-reader`; rules `karpathy-guidelines`, `docs-style`; agents `scout`, `product-manager`, `architect` |
 | Code, recommended for programs | skills `minimal-code`, `mark-for-cleanup`, `manual-check-steps`; rules `performance`, `testing`, `coding-style`; agents `developer`, `reviewer`, `perf-reviewer`, `code-base-master` |
 | UI | agents `ux-designer`, `designer`, `ui-developer`; skills `react-patterns`, `react-best-practices`; rules `react-architecture`, `ts-style` |
-| Other stacks | Node backend skills; Lua and C rules |
+| Other stacks | skills `nodejs-best-practices`, `nodejs-backend-patterns`; rules `lua-style`, `lua-architecture`, `c-style` |
 | Research | `throttled-fetch`, `wiki-doc`, `spreadsheet-report` |
 | Game | agents `game-designer`, `modeler` |
-| Not taken | Skills that make sense in one project only |
 
 - Only the harness is certain to be there. A part that names another one says what to do without it, and `requires` in
   the catalog is kept for parts that do not work alone. A test checks this.
-- The agents of the earlier projects are not carried over as sets: some overlap with those above, others formed the
-  chain that produced the step files.
-- The repository is public: no names, paths, hosts or quotes from the source projects.
+- The repository is public: a part holds no names, paths, hosts or quotes of the project it was first written for.
 - The repository is MIT. `stop-slop`, `minimal-code`, `react-best-practices` and the oh-my-claudecode rules come from
   other MIT projects and keep their license files.
 
@@ -384,21 +384,3 @@ procedures around it: connecting, the check before the first public push, pull r
   Left out are passwords in test files and in files such as `.env.example`, where invented ones are normal. It is a net,
   not a guarantee. A false alarm is listed under `secrets_allowed` in `harness.json` with its path, kind and reason.
 - **`gh` is optional.** Everything the harness has to do uses plain git.
-
-## 15. Where this differs from the owner's notes
-
-| Notes | Here | Why |
-|---|---|---|
-| The result goes to an extra file | A Result section in the task file | Extra files for each task are what multiplied before |
-| The session moves lines in the master file | The script generates the file | No duplicate to forget, no merge conflicts |
-| Overlapping sessions merge into a shared branch and work from it | Warning at claim and on edit; first merges, second catches up | On a shared branch neither session can validate its own work while the other is changing it. Added later if warnings prove insufficient |
-| Say "next task" in the main session | Say it in the Tasks session | The app nests a session under its starter; started from the main session, it would sit beside Tasks |
-| Every new project starts from this repository | Claude, in the project's own session, takes chosen parts from here | A clone would carry the whole catalog into every project, and a project that exists already could not use it |
-
-## 16. Build order
-
-1. Harness: validator, life cycle, sessions, hooks, tests.
-2. Catalog and bootstrap.
-3. Dashboard.
-4. A trial project from bootstrap to a completed task, then README with screenshots.
-5. After real use: the owner reports what changed in projects, and the skeleton takes it over.
