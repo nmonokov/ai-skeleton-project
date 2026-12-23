@@ -1,6 +1,0 @@
-body { margin: 0; font: 15px/1.5 system-ui, sans-serif; color: #222; }
-.header { display: flex; gap: 16px; padding: 12px 20px; border-bottom: 1px solid #ddd; position: sticky; top: 0; background: #fff; }
-table { border-collapse: collapse; margin: 12px 20px; }
-td input { width: 100%; box-sizing: border-box; font: inherit; }
-.divider { display: inline-block; width: 6px; height: 16px; background: #bbb; cursor: col-resize; float: right; }
-.name { width: var(--name-width, 300px); }

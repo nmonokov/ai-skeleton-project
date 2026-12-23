@@ -244,9 +244,7 @@ From a copy of this repository:
 - Everything works in the desktop app and in the terminal; only the start of a session differs. In the app Claude opens
   it in the sidebar. In the terminal it starts in the background, or Claude prints a line and you start it yourself. The
   background start is new and not yet proven in daily work.
-- How much most of the skills, agents and rules help is not measured yet. A blind test, the same task with and without the
-  part, has covered ten so far. None of them clearly helped, and six were removed: [`evals/`](evals/README.md). Take only
-  what you see a use for.
+- How much the skills, agents and rules help is not proven. Take only what you see a use for.
 - If a skill, agent or rule improves here later, your project keeps its own copy. Bring the new one over yourself.
 - The tests run on Windows, Linux and macOS after each push. No real project has been built with it for weeks yet.
 
@@ -254,7 +252,7 @@ From a copy of this repository:
 
 `harness/` is the script. `catalog/` holds all templates: agents, skills, rules, and in `catalog/project/` the CLAUDE.md,
 settings and git files a project starts with. [`example/`](example/README.md) shows them filled in. `bootstrap.py` is
-the installer, `docs/design.md` the design and its reasons, `evals/` the blind tests of the catalog. Tests: `python -m unittest discover -s tests`.
+the installer, `docs/design.md` the design and its reasons. Tests: `python -m unittest discover -s tests`.
 
 [MIT license](LICENSE). Some skills and rules are adapted from other MIT-licensed projects: their license files lie
 beside them, and `catalog/catalog.json` names every source.

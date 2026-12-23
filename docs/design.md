@@ -398,9 +398,6 @@ places are marked `ADAPT:` in the text, and `check` fails while a marker is left
 - A part holds nothing private: no names, paths, hosts or quotes of a real project.
 - The repository is MIT. `stop-slop`, `minimal-code` and the oh-my-claudecode rules come from other MIT projects and
   keep their license files.
-- Whether a part helps Claude is measured by blind tests: `evals/README.md` holds the method, `evals/results/` what was
-  found. Four skills and two rules for React, TypeScript and Node.js showed no clear help and were
-  removed.
 
 ## 14. GitHub
 

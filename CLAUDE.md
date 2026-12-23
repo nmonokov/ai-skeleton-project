@@ -11,7 +11,6 @@ and reasons: [docs/design.md](docs/design.md). For people: [README.md](README.md
 | `catalog/project/` | CLAUDE.md, settings with the hooks, and git files a project starts with |
 | `bootstrap.py`, `ADOPT.md`, `.claude/skills/new-project/` | bring all this into a project |
 | `example/` | an invented project in the middle of work, made by running the harness |
-| `evals/` | blind tests of whether the parts of `catalog/` help; the method is in `evals/README.md` |
 | `tests/` | `python -m unittest discover -s tests`; `.github/workflows/tests.yml` runs them on three systems |
 
 ## Rules
