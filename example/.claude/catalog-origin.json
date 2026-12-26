@@ -5,7 +5,7 @@
   },
   "category-session": {
     "path": ".claude/skills/category-session",
-    "version": "0f9dc2e7f9f1b48c"
+    "version": "40cbbc1c6b000281"
   },
   "discovery-session": {
     "path": ".claude/skills/discovery-session",

@@ -64,6 +64,12 @@ It runs in an empty folder, in a fresh repository and in a project with code.
 - `--add <parts>` brings more parts later and adds their rows to the tables in CLAUDE.md. `--no-harness` copies parts
   alone.
 
+**An adoption ends with the sessions.** The session that installs the harness starts a session for each category, gives
+the person one sentence to write there, and stops. It is a bad place to build something: a trial with Claude Code 2.1.210
+in the terminal showed that a session which began in a folder without `.claude/` runs none of the hooks created there
+later. With a settings file at the start it picked up new hooks while it ran and had missed only `SessionStart`. The
+desktop app was not tried. A session started after the installation has them all.
+
 ### Where the rules of the harness live
 
 The text a session follows is a rule, `catalog/rules/harness.md`, and four skills: `category-session`,

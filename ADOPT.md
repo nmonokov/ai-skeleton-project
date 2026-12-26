@@ -3,6 +3,9 @@
 Instructions for Claude. A person has opened their own project in Claude Code and asked you to bring the needed things
 over from this repository, the skeleton. Work in their project. Change nothing in the skeleton.
 
+Your job ends when the sessions of the project have started (step 8). **Build nothing of the product here**, not through
+subagents either, even if the person described features or tasks are planned already: that is the job of those sessions.
+
 ## 1. Get the skeleton
 
 The person gave a link or a folder. For a link: `git clone --depth 1 <link> <temporary folder outside the project>`.
@@ -99,6 +102,7 @@ Show the person:
   - a permission to run `python harness` without asking each time;
   - `idleCompaction: false`: the desktop app then does not compress a session that sits idle. The terminal may not know
     this setting;
+- that in the desktop app you start a session for each category at the end;
 - that the session of a category will start numbered sessions without asking again, in the terminal as background
   sessions;
 - if the project is on GitHub or another server: that everything committed on the main branch is sent there by itself,
@@ -152,21 +156,30 @@ Skip this if the person does not want it. The skill `github` in the project desc
 on GitHub yet, ask whether to put it there now. The person decides between public and private, and creates the empty
 repository or lets you do it.
 
-## 8. Finish
+## 8. Start the sessions and stop
 
 1. If you cloned the skeleton in step 1, delete that clone. A folder the person named stays.
-2. Tell the person what comes next:
-   - Open the project folder in a new session: the main session. In the desktop app say "create the
-     categories", and it starts a session for each category; they appear under it in the sidebar.
-   - In the terminal no session per category is needed: say the sentences below in the one you have. It starts the
-     sessions in the background, and `claude agents` lists them.
-   - Say "start a discovery about ..." in the Discovery session. Its ideas become tasks. If a decision was left open in
-     step 2, propose it as the first topic, in words the person can repeat.
-   - Say "take the next task" in the Tasks session.
-   - `python harness serve` opens the dashboard in the browser.
-   - A task is what one session finishes: a result to try, not a tiny step and not a whole feature. The person says "take
-     the next task", tries the result, and the session is closed. What matters is in files.
-   - `project/MASTER.md` is the overview: what is planned, in progress, blocked and done.
+2. **In the desktop app**, where you have the tool `start_session`: start the category sessions now, as the section
+   "Create the categories" of the skill `category-session` says. Do not leave this to the person. Commit first (step 6),
+   because the hooks of Claude Code have to be in place. If the app refuses, because this turn was not begun by the
+   person, show each session as a suggested task and say that each card needs a click.
+
+   In the terminal a category needs no session. The person opens a new session in the project folder and says the
+   sentences below there.
+3. Give the person **one sentence** to write, and where:
+   - tasks are planned: "Take the next task" in the session Tasks, or "Take the tasks one after another until none is
+     left" if they want to leave the computer alone;
+   - nothing is planned yet: "Start a discovery about ..." in the session Discovery. Fill in the topic, a decision that was
+     left open in step 2 first. Its ideas become tasks.
+4. Tell them briefly what else helps:
+   - `python harness serve` opens the dashboard in the browser, and `project/MASTER.md` is the overview: what is planned,
+     in progress, blocked and done.
+   - A task is what one session finishes: a result to try, not a tiny step and not a whole feature. They try the result,
+     and the session is closed. What matters is in files.
+   - For questions about the project as a whole they open a new session in the project folder, the main session. It should
+     not be this one. Claude Code runs no hooks in a session that began in a folder without `.claude/`, so the harness
+     neither checks nor knows this session. Where the folder was there, it still missed the brief at the start.
+5. Stop. Start no task and no discovery yourself.
 
 More parts later: `python <skeleton>/bootstrap.py . --add <parts or groups>`. A newer harness:
 `python harness upgrade --from <skeleton>`.

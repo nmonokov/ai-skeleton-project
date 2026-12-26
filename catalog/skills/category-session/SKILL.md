@@ -68,8 +68,10 @@ it prints.
    The owner chooses the name. Every category except Tasks works in the same way, so there is nothing else to set.
 2. In the desktop app, start one session per category with `start_session`: `title` is the name of the category,
    `use_worktree` is false, `prompt` is "You are the category session <name>. Load the skill category-session and wait
-   for the owner." A category with a parent is started by the session of its parent, so that it appears under it in the
-   sidebar.
+   for the owner." The app may put text of its own before it, but the sentence begins a line and keeps its words: by it
+   the harness knows the session.
+3. A category with a parent is started by the session of its parent, so that it appears under it in the sidebar. That
+   needs a message of the owner there: ask them to write "create the categories" in the session of the parent.
 
 In the terminal the categories need no sessions of their own: nothing is nested there, and one session in the main
 checkout can start all numbered ones.
