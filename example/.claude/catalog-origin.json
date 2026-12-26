@@ -17,7 +17,7 @@
   },
   "github": {
     "path": ".claude/skills/github",
-    "version": "2f14e02843d99f3f"
+    "version": "53752488ffbe2757"
   },
   "stop-slop": {
     "path": ".claude/skills/stop-slop",

@@ -3,10 +3,11 @@
 import json
 import os
 import shutil
+import subprocess
 import time
 import unittest
 
-from test_core_support import ProjectTest, git  # first: it puts the harness on the path
+from test_core_support import HARNESS, ProjectTest, git  # first: it puts the harness on the path
 
 import completion
 import gitrepo
@@ -200,6 +201,93 @@ class TwoComputers(ProjectTest):
         self.assertLess(time.monotonic() - start, 10)
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("no answer within 1 s", result.stderr)
+
+
+HAS_LFS = subprocess.run(["git", "lfs", "version"], capture_output=True).returncode == 0
+# What `git lfs install` writes, with the first line shortened.
+HOOK_OF_LFS = '#!/bin/sh\ncommand -v git-lfs >/dev/null 2>&1 || { echo >&2 "git-lfs was not found"; exit 2; }\ngit lfs pre-push "$@"\n'
+
+
+class LargeFiles(ProjectTest):
+    """Git LFS keeps large files outside git and uploads them on its own before a push."""
+
+    def setUp(self):
+        super().setUp()
+        self.remote = self.base / "remote.git"
+        git(self.base, "init", "--quiet", "--bare", "-b", "main", str(self.remote))
+
+    def use_lfs(self):
+        git(self.root, "lfs", "install", "--local", "--skip-repo")
+        self.commit(self.root, "art/.gitattributes", "*.bin filter=lfs diff=lfs merge=lfs -text\n")
+        self.commit(self.root, "art/hull.bin", "large\n")
+
+    def uploaded(self):
+        return len([path for path in (self.remote / "lfs/objects").rglob("*") if path.is_file()])
+
+    def hook_calls_this_harness(self):
+        hook = self.root / ".git/hooks/pre-push"
+        text = hook.read_text(encoding="utf-8")
+        for name in ("python", "python3"):
+            text = text.replace(f"exec {name} harness", f'exec {name} "{HARNESS.as_posix()}"')
+        hook.write_text(text, encoding="utf-8", newline="\n")
+
+    @unittest.skipUnless(HAS_LFS, "git-lfs is not installed")
+    def test_the_harness_uploads_large_files_before_it_pushes(self):
+        self.use_lfs()
+        self.ok(self.root, "github", "connect", self.remote.as_uri())
+        self.assertEqual(self.uploaded(), 1)
+        self.commit(self.root, "art/sail.bin", "large, too\n")
+        self.ok(self.root, "category", "add", "Assets")
+        self.assertEqual(self.uploaded(), 2)
+        self.assertEqual(git(self.root, "rev-parse", "main"), git(self.remote, "rev-parse", "main"))
+
+    @unittest.skipUnless(HAS_LFS, "git-lfs is not installed")
+    def test_a_push_by_hand_uploads_them_through_our_hook(self):
+        self.use_lfs()
+        git(self.root, "remote", "add", "origin", self.remote.as_uri())
+        self.ok(self.root, "install-git-hook")
+        self.write(self.root, "harness/github.py", "")
+        self.write(self.root, ".git/info/exclude", "harness/\n")
+        self.ok(self.root, "render")
+        self.hook_calls_this_harness()
+        git(self.root, "push", "--quiet", "origin", "main:side")
+        self.assertEqual(self.uploaded(), 1)
+
+    def without_lfs(self, calls):
+        real = gitrepo.run
+
+        def run(folder, *arguments, **options):
+            calls.append(arguments)
+            if arguments[0] == "lfs":
+                return subprocess.CompletedProcess(arguments, 1, "", "git: 'lfs' is not a git command. See 'git --help'.\n")
+            return real(folder, *arguments, **options)
+
+        gitrepo.run = run
+        self.addCleanup(setattr, gitrepo, "run", real)
+
+    def test_a_missing_program_is_named(self):
+        self.commit(self.root, "art/.gitattributes", "*.bin filter=lfs diff=lfs merge=lfs -text\n")
+        self.without_lfs([])
+        error = self.refused(self.root, "github", "connect", str(self.remote))
+        self.assertIn("main was not pushed: the project keeps files in Git LFS, and the program git-lfs is missing", error)
+        self.assertEqual(git(self.remote, "branch"), "")
+
+    def test_a_project_without_large_files_never_calls_it(self):
+        calls = []
+        self.without_lfs(calls)
+        self.ok(self.root, "github", "connect", str(self.remote))
+        self.assertEqual([call for call in calls if call[0] == "lfs"], [])
+
+    def test_the_hook_of_lfs_gives_way_to_ours(self):
+        hooks = self.root / ".git/hooks"
+        self.write(hooks, "pre-push", HOOK_OF_LFS)
+        self.write(hooks, "post-merge", "#!/bin/sh\ngit lfs post-merge \"$@\"\n")
+        self.assertEqual(self.ok_json(self.root, "github", "status")["hooks"]["pre-push"], "outdated")
+        self.ok(self.root, "install-git-hook")
+        self.assertIn("harness git-hook pre-push", (hooks / "pre-push").read_text(encoding="utf-8"))
+        self.assertIn("git lfs post-merge", (hooks / "post-merge").read_text(encoding="utf-8"))
+        self.write(hooks, "pre-push", HOOK_OF_LFS + "make release\n")  # more than the one of LFS
+        self.assertIn("belongs to something else", self.refused(self.root, "install-git-hook"))
 
 
 class Cleanup(ProjectTest):

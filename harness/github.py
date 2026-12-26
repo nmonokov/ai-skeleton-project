@@ -5,6 +5,7 @@ import os
 import re
 import shutil
 import subprocess
+import sys
 from pathlib import Path
 
 import cleanup
@@ -78,6 +79,13 @@ def _mark(name):
     return f"# harness {name}"
 
 
+def only_lfs(text):
+    """Whether a pre-push hook is the one Git LFS writes by itself. Ours does its work, too, so it can take the place."""
+    lines = [line.strip() for line in text.splitlines() if line.strip() and not line.lstrip().startswith("#")]
+    return 'git lfs pre-push "$@"' in lines and all(
+        line == 'git lfs pre-push "$@"' or line.startswith("command -v git-lfs ") for line in lines)
+
+
 def hook_states(root):
     """{hook: "installed", "missing", "outdated" or "foreign"}."""
     states = {}
@@ -89,7 +97,8 @@ def hook_states(root):
         elif line.split(' "')[0] in text:
             states[name] = "installed"
         else:  # an earlier version of the harness ran another command
-            states[name] = "outdated" if _mark(name) in text else "foreign"
+            ours = _mark(name) in text or name == "pre-push" and only_lfs(text)
+            states[name] = "outdated" if ours else "foreign"
     return states
 
 
@@ -110,18 +119,19 @@ ONLY_HERE = "harness/github.py"
 def install_hooks(root):
     """Write both hooks, or nothing when one belongs to something else. Returns the paths."""
     shared = gitrepo.require_shared_folder(root)
-    by_hand = "add this to your own hook files: " + "; ".join(
+    by_hand = "add this to your own hook files, before their other commands: " + "; ".join(
         f"{name}: `[ ! -f {ONLY_HERE} ] || {line} || exit 1`" for name, line in HOOKS.items())
     folder = _hook_file(root, "x").parent
     if not folder.resolve().is_relative_to(shared.resolve()):
         raise HarnessError(f"core.hooksPath points to {folder}, which this repository does not own", by_hand)
-    foreign = [str(_hook_file(root, name)) for name, state in hook_states(root).items() if state == "foreign"]
+    states = hook_states(root)
+    foreign = [str(_hook_file(root, name)) for name, state in states.items() if state == "foreign"]
     if foreign:
         raise HarnessError(f"{', '.join(foreign)} belongs to something else; nothing was installed", by_hand)
     written = []
     for name, line in HOOKS.items():
         path = _hook_file(root, name)
-        if path.exists() and _mark(name) not in path.read_text(encoding="utf-8", errors="replace"):
+        if states[name] == "installed" and _mark(name) not in path.read_text(encoding="utf-8", errors="replace"):
             continue  # a hook of the project that calls the harness
         path.parent.mkdir(parents=True, exist_ok=True)
         script = ("#!/bin/sh", _mark(name), f"[ -f {ONLY_HERE} ] || exit 0",
@@ -156,6 +166,18 @@ def before_push(root, updates, name=remote.NAME):
         if found:
             reasons.append(secretscan.FIX + ". A committed value stays in the history until the commits are rewritten")
     return reasons, bool(commits)
+
+
+def upload_large_files(root, updates, arguments):
+    """What the pre-push hook of Git LFS does, for the harness has its place. Returns the exit code."""
+    commits = [line.split()[1] for line in updates.splitlines()]
+    if not any(commit.strip("0") and remote.uses_lfs(root, commit) for commit in commits):
+        return 0
+    if remote.lfs_is_missing(root):
+        print(f"harness: {remote.LFS_MISSING}", file=sys.stderr)
+        return 1
+    # Not captured: the person who pushes sees the progress.
+    return subprocess.run(["git", "lfs", "pre-push", *arguments], cwd=root, input=updates.encode()).returncode
 
 
 # Connecting

@@ -265,7 +265,7 @@ from there (section 9).
 | Claude Code hook after each edit | Reports a broken structure to the session at once |
 | Claude Code hook before each shell command | Moving or deleting a task or an issue; a force push, a skipped check, a commit of everything at once; in the main checkout, throwing away everything uncommitted and committing files a running task covers |
 | Git hook before a commit | Errors in the committed files and those the commit causes elsewhere, however they were produced; a secret in the staged changes. Errors in other files are only noted |
-| Git hook before a push | Any error in the project; a secret in the outgoing commits; deleting `main` on the server or dropping its commits |
+| Git hook before a push | Any error in the project; a secret in the outgoing commits; deleting `main` on the server or dropping its commits. It also uploads the files of Git LFS |
 
 Claude Code runs the first three around its own actions. Git runs the next two, so they also catch what is done outside
 Claude: a commit from an editor, a script, a person at the keyboard. They are not part of a clone, so `install-git-hook`
@@ -414,4 +414,7 @@ procedures around it: connecting, the check before the first public push, pull r
   Found are keys and tokens of known services, passwords and other tokens by the name before them, and `.env` files.
   Left out are passwords in test files and in files such as `.env.example`, where invented ones are normal. It is a net,
   not a guarantee. A false alarm is listed under `secrets_allowed` in `harness.json` with its path, kind and reason.
+- **Git LFS** keeps large files outside git and uploads them in a pre-push hook. The harness skips that hook for its own
+  pushes, so it uploads them itself first, if a `.gitattributes` names LFS. A repository has room for one pre-push hook:
+  the one of the harness does the work of the other, and `install-git-hook` puts it in its place.
 - **`gh` is optional.** Everything the harness has to do uses plain git.

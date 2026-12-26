@@ -23,6 +23,7 @@ CATALOG = SKELETON / "catalog"
 sys.path.insert(0, str(SKELETON / "harness"))
 sys.dont_write_bytecode = True  # the skeleton stays as it was
 import documents  # noqa: E402
+import github  # noqa: E402
 
 HARNESS_GROUP = "harness"
 RESERVED = {"harness", documents.FOLDER}
@@ -376,7 +377,8 @@ def other_hooks(target, repository):
         for name, line in GIT_HOOKS.items():
             hook = target / ".git/hooks" / name
             text = hook.read_text(encoding="utf-8", errors="replace") if hook.exists() else ""
-            if text and f"# harness {name}" not in text and line not in text:
+            if text and f"# harness {name}" not in text and line not in text \
+                    and not (name == "pre-push" and github.only_lfs(text)):
                 found.append(f".git/hooks/{name}")
         if found:
             return found
@@ -485,6 +487,7 @@ def install(arguments, catalog, target):
         # Hooks serve all branches, also older ones that have no harness.
         lines = [f"to {name}: [ ! -f harness/github.py ] || {line} || exit 1" for name, line in GIT_HOOKS.items()]
         writer.by_hand.append(f"{' and '.join(hooks)}: yours stays, so no git hook of the harness is installed. Add "
+                              "before the other commands "
                               f"{'; '.join(lines)}")
     if not repository and not arguments.dry_run:
         target.mkdir(parents=True, exist_ok=True)

@@ -15,7 +15,7 @@ from errors import HarnessError
 from project import Project
 
 ATTEMPTS = 3
-LOCK_SECONDS = 2 * (remote.FETCH_SECONDS + remote.PUSH_SECONDS)  # the holder may be waiting for the network
+LOCK_SECONDS = 2 * (remote.FETCH_SECONDS + remote.PUSH_SECONDS) + remote.LFS_SECONDS  # the holder may be waiting for the network
 
 
 def main_lock(root):

@@ -11,6 +11,7 @@ description: "Everything between this project and GitHub: connecting a repositor
 - [Connect the project](#connect-the-project)
 - [Before the first public push](#before-the-first-public-push)
 - [Daily flow](#daily-flow)
+- [Large files](#large-files)
 - [Merge conflict](#merge-conflict)
 - [Pull requests](#pull-requests)
 - [Workflows](#workflows)
@@ -77,6 +78,19 @@ A secret that was pushed anywhere is spent: the owner replaces it at its service
 - Another machine or person pushed: `python harness sync` brings it in.
 - Git hooks are not part of a clone. After cloning the project, run `python harness install-git-hook` once.
 - A refused push has a reason. Read it and fix the cause.
+
+## Large files
+
+GitHub refuses a file over 100 MB. Git LFS (`git lfs`, a program of its own: https://git-lfs.com) keeps large files
+outside git. Decide this before the first commit of such files; moving them later rewrites the history.
+
+1. `git lfs install`, once on each computer. If it says "Hook already exists: pre-push", leave it so: the hook of the
+   harness uploads the files, too. Do not use `--force`, which would remove the checks of the harness. If that happened,
+   `python harness install-git-hook` brings them back.
+2. `git lfs track "*.psd"` for each kind of large file, then commit `.gitattributes` before the files.
+3. The harness uploads them before each of its pushes, for at most two minutes. If a large upload needs longer, it says so
+   and nothing is lost: run the line it names, `git lfs push origin <main branch>`, in the background, then
+   `python harness sync`.
 
 ## Merge conflict
 

@@ -12,6 +12,9 @@ from errors import HarnessError
 NAME = "origin"
 FETCH_SECONDS = 20
 PUSH_SECONDS = 60
+LFS_SECONDS = 120
+LFS_MISSING = ("the project keeps files in Git LFS, and the program git-lfs is missing; install it from https://git-lfs.com "
+               "and run: git lfs install")
 
 
 def url(root):
@@ -108,6 +111,29 @@ def discard_generated(main_root):
             (main_root / path).unlink()
 
 
+def uses_lfs(root, revision):
+    """Whether Git LFS keeps files of this commit. The patterns may stand in the .gitattributes of any folder."""
+    return gitrepo.run(root, "--no-literal-pathspecs", "grep", "-q", "-F", "filter=lfs", revision, "--",
+                       "*.gitattributes", check=False).returncode == 0
+
+
+def lfs_is_missing(root):
+    return gitrepo.run(root, "lfs", "version", check=False).returncode != 0
+
+
+def _upload_large_files(root, branch):
+    """Git LFS uploads its files in the pre-push hook, which the harness skips. Returns why it failed, or None."""
+    if not uses_lfs(root, f"refs/heads/{branch}"):
+        return None
+    if lfs_is_missing(root):
+        return LFS_MISSING
+    result = gitrepo.run(root, "lfs", "push", NAME, branch, check=False, timeout=LFS_SECONDS)
+    if result.returncode == 0:
+        return None
+    return (f"Git LFS: {last_line(result.stderr)}. Files that were uploaded stay there, so another try goes on from here; "
+            f"without a time limit: git lfs push {NAME} {branch}")
+
+
 def push_main(root, config):
     """Push the main branch. Returns ("pushed", "rejected" or "failed", notes).
 
@@ -119,6 +145,9 @@ def push_main(root, config):
         places = "\n".join(f"  {finding}" for finding in found)
         return "failed", [f"warning: {branch} was not pushed, it holds what looks like secrets:\n{places}\n"
                           f"  {secretscan.FIX}"]
+    failure = _upload_large_files(root, branch)
+    if failure:
+        return "failed", [f"warning: {branch} was not pushed: {failure}"]
     # The hook would check the files in the main checkout, where somebody may be in the middle of an edit. What the
     # harness pushes was validated before it was committed.
     result = gitrepo.run(root, "push", "--quiet", "--no-verify", NAME, f"refs/heads/{branch}:refs/heads/{branch}",

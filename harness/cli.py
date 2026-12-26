@@ -303,7 +303,8 @@ def _git_hook(root, options):
         updates = sys.stdin.buffer.read().decode("utf-8", "replace")
         reasons, checks = github.before_push(root, updates, *options.remote[:1])
         _refuse_git(reasons)
-        return max(1 if reasons else 0, _check(root, options) if checks else 0)
+        refused = max(1 if reasons else 0, _check(root, options) if checks else 0)
+        return refused or github.upload_large_files(root, updates, options.remote)
     import validate
     secrets = secretscan.staged(root, config)
     _refuse_git([*(f"looks like a secret: {finding}" for finding in secrets), *([secretscan.FIX] if secrets else [])])

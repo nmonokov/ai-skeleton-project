@@ -205,6 +205,12 @@ class Bootstrap(unittest.TestCase):
         done = self.run_in(self.base / "older", "git", "commit", "--allow-empty", "-m", "still works")
         self.assertEqual(done.returncode, 0, done.stderr)
 
+    def test_the_hook_of_git_lfs_does_not_keep_ours_away(self):
+        self.existing_project()
+        self.write(".git/hooks/pre-push", '#!/bin/sh\ncommand -v git-lfs >/dev/null || exit 2\ngit lfs pre-push "$@"\n')
+        self.assertNotIn("yours stays", self.ok(".", *self.basics))
+        self.assertIn("harness git-hook pre-push", self.read(".git/hooks/pre-push"))
+
     def test_shared_hooks_folder_is_not_touched(self):
         self.existing_project()
         shared = self.base / "hooks"
