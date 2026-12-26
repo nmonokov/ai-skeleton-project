@@ -45,7 +45,7 @@ def new(root, title, domain, kind, sections, milestone="", depends_on=(), fixes=
             change.put(document)
             _name_in_context(task, document)
         change.put(task)
-        return change, f"{identifier}: plan {title}", {"id": identifier, "path": task.path}
+        return change, f"{identifier} planned: {title}", {"id": identifier, "path": task.path}
 
     return workspace.commit_state(root, build)
 
@@ -156,7 +156,7 @@ def claim(root, identifier, resume=False, force=False):
         change.put(task, old)
         result = {"id": identifier, "path": task.path, "warnings": warnings, "receivers": receivers,
                   "alternatives": alternatives(root, project, task) if warnings else []}
-        return change, f"{identifier}: {'continue' if resume else 'start'} on {branch}", result
+        return change, f"{identifier} {'continued' if resume else 'started'}: {task.get('title')}", result
 
     main = Project.load(gitrepo.main_checkout(root))
     held = main.find(identifier)
@@ -292,8 +292,11 @@ def alternatives(root, project, task):
 
 # Other changes of state
 
-def progress(root, identifier, text, steps=(), acceptance=()):
-    """Overwrite Progress, tick entries and commit the task file on the task's branch."""
+def progress(root, identifier, text, steps=(), acceptance=(), title=None):
+    """Overwrite Progress, tick entries and commit the task file on the task's branch.
+
+    Without `title` the commit is named after what was ticked, or after the first sentence of the text.
+    """
     task, here = owned(root, identifier)
     for name, numbers in (("Steps", steps), ("Acceptance", acceptance)):
         count = len(documents.checkboxes(task.section(name)))
@@ -309,7 +312,10 @@ def progress(root, identifier, text, steps=(), acceptance=()):
     workspace.refuse_new_errors(here, here.with_change(change))
     workspace.apply(root, change)
     if task.path in gitrepo.changed_paths(root):
-        workspace.commit_paths(root, [task.path], f"{task.get('id')}: progress")
+        ticked = [documents.checkboxes(task.section(name))[number - 1][1].rstrip(".")
+                  for name, numbers in (("Steps", steps), ("Acceptance", () if steps else acceptance)) for number in numbers]
+        what = documents.headline(title or ", ".join(ticked) or text)
+        workspace.commit_paths(root, [task.path], f"{task.get('id')}: {what}")
     registry.identify(root, task=task.get("id"))
     return {"id": task.get("id"), "path": task.path}, []
 
@@ -323,7 +329,7 @@ def block(root, identifier, reason):
             task.set_section("Progress", documents.NO_PROGRESS)
         change = Change()
         change.put(task, old)
-        return change, f"{identifier}: blocked", {"id": identifier, "path": task.path}
+        return change, f"{identifier} blocked: {documents.headline(reason)}", {"id": identifier, "path": task.path}
 
     return workspace.commit_state(root, build)
 
@@ -337,7 +343,7 @@ def unblock(root, identifier):
             task.remove_section("Progress")
         change = Change()
         change.put(task, old)
-        return change, f"{identifier}: unblocked", {"id": identifier, "path": task.path}
+        return change, f"{identifier} unblocked: {task.get('title')}", {"id": identifier, "path": task.path}
 
     return workspace.commit_state(root, build)
 
@@ -354,7 +360,7 @@ def release(root, identifier, force=False):
         task.remove_section("Progress")
         change = Change()
         change.put(task, old)
-        return change, f"{identifier}: released", {"id": identifier, "path": task.path, "branch": branch}
+        return change, f"{identifier} back in the plan: {task.get('title')}", {"id": identifier, "path": task.path, "branch": branch}
 
     return _leave_task(root, identifier, build)
 
@@ -374,7 +380,7 @@ def cancel(root, identifier, reason, force=False):
         change = Change()
         change.put(task, old)
         absorb(project, change, identifier)
-        return change, f"{identifier}: canceled", {"id": identifier, "path": task.path, "branch": task.get("branch")}
+        return change, f"{identifier} canceled: {documents.headline(reason)}", {"id": identifier, "path": task.path, "branch": task.get("branch")}
 
     return _leave_task(root, identifier, build)
 
@@ -441,7 +447,7 @@ def split(root, identifier, title, goal, steps, acceptance, new_acceptance, deta
         change.put(part)
         if in_plan:
             change.put(original)
-        return change, f"{new_id}: split from {identifier}", {"id": new_id, "path": part.path}
+        return change, f"{new_id} planned: {title}, split from {identifier}", {"id": new_id, "path": part.path}
 
     result, notes = workspace.commit_state(root, build)
     if not in_plan:

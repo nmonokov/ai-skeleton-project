@@ -40,7 +40,7 @@ class Completion(ProjectTest):
         self.assertIn("Fixed by T-0001.", self.document(self.root, "I-0001"))
         self.assertEqual((self.root / "src/auth.py").read_text(), "auth = 2\n")
         self.assertEqual(git(self.root, "status", "--porcelain"), "M  src/other.py")
-        self.assertEqual(git(self.root, "log", "-1", "--format=%s"), "T-0001: merge work")
+        self.assertEqual(git(self.root, "log", "-1", "--format=%s"), "T-0001 done: Second factor")
         self.assertIn("mfa", (self.root / "project/knowledge/CONTENTS.md").read_text(encoding="utf-8"))
         self.assert_valid(self.root)
 

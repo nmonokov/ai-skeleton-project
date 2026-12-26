@@ -13,7 +13,7 @@
   },
   "task-session": {
     "path": ".claude/skills/task-session",
-    "version": "887176c77c0a9b93"
+    "version": "79344cef24f32a7d"
   },
   "github": {
     "path": ".claude/skills/github",

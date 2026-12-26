@@ -205,5 +205,43 @@ class Issues(ProjectTest):
         self.assert_valid(self.root)
 
 
+class CommitTitles(ProjectTest):
+    """A list of commits says what happened, not only that something did."""
+
+    def last(self, folder):
+        return git(folder, "log", "-1", "--format=%s")
+
+    def test_every_change_of_a_task_says_what_it_was(self):
+        identifier = self.new_task("He walks with the pistol lowered", "account", "--step", "Test it")
+        self.assertEqual(self.last(self.root), f"{identifier} planned: He walks with the pistol lowered")
+        tree = self.worktree("one")
+        self.ok(tree, "task", "claim", identifier)
+        self.assertEqual(self.last(self.root), f"{identifier} started: He walks with the pistol lowered")
+        self.ok(tree, "task", "progress", "--step", "1")
+        self.assertEqual(self.last(tree), f"{identifier}: Write the code")
+        self.ok(tree, "task", "progress", "--text", "- Done: the `pistol` hangs at the hip. State: tests are red.\n- Next: x")
+        self.assertEqual(self.last(tree), f"{identifier}: The pistol hangs at the hip")
+        self.ok(tree, "task", "progress", "--text", "Much is done. Next: x.", "--title", "Pistol stays lowered on stairs")
+        self.assertEqual(self.last(tree), f"{identifier}: Pistol stays lowered on stairs")
+        self.ok(tree, "task", "progress", "--step", "1", "--step", "2", "--accept", "1", "--text", "Go on.")
+        self.assertEqual(self.last(tree), f"{identifier}: Write the code, Test it")
+        self.ok(tree, "task", "block", identifier, "--reason", "The owner has to try how the lowered pistol feels on a "
+                "gamepad before anybody goes on with this")
+        title = self.last(self.root)
+        self.assertTrue(title.startswith(f"{identifier} blocked: The owner has to try how the lowered pistol"), title)
+        self.assertTrue(title.endswith("\u2026") and len(title) <= 80, title)
+        self.ok(tree, "task", "unblock", identifier)
+        self.assertEqual(self.last(self.root), f"{identifier} unblocked: He walks with the pistol lowered")
+
+    def test_a_finished_task_is_named_by_its_title(self):
+        identifier = self.new_task("Sign-in asks for a code")
+        tree = self.worktree("one")
+        self.ok(tree, "task", "claim", identifier)
+        self.ok(tree, "task", "progress", "--step", "1", "--accept", "1")
+        self.ok(tree, "task", "complete", "--result", "Codes come by email. They live ten minutes.", "--no-knowledge", "n")
+        self.assertEqual(self.last(self.root), f"{identifier} done: Sign-in asks for a code")
+        self.assertEqual(git(self.root, "log", "-1", "--format=%s", "HEAD^2"), f"{identifier}: Codes come by email")
+
+
 if __name__ == "__main__":
     unittest.main()

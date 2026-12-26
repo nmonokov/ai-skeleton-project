@@ -159,7 +159,8 @@ def _task_progress(root, options):
     import tasks
     if not (options.text or options.step or options.accept):
         raise HarnessError("nothing to record", 'give --text "<state>", --step <number> or --accept <number>')
-    result, notes = tasks.progress(root, options.id, _text(options.text), options.step, options.accept)
+    result, notes = tasks.progress(root, options.id, _text(options.text), options.step, options.accept,
+                                   options.title)
     _show(options, result, f"{result['id']}: recorded and committed on this branch", notes)
 
 
@@ -436,6 +437,7 @@ def _parser():
         argument("--resume", action="store_true", help="continue a task of an earlier session"), force)
     add(task, "progress", _task_progress, "overwrite Progress, tick entries, commit", argument("id", nargs="?"),
         argument("--text", help="done, state of the work, next action, open questions; - reads stdin"),
+        argument("--title", help="what was done, in up to 60 characters: it names the commit"),
         argument("--step", type=int, help="number of a finished step, repeatable", **many),
         argument("--accept", type=int, help="number of a met acceptance statement, repeatable", **many))
     add(task, "block", _task_state, "stop a task until something outside changes", task_id,

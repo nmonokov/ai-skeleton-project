@@ -282,7 +282,7 @@ def _hand_over_the_lead(root, project, entry, note):
 def _check_task(root, project, identifier):
     task, here = tasks.owned(root, identifier)
     fix = (f"python harness task progress {identifier} "
-           "--text \"<done; state of the work; next action; open questions>\"")
+           "--title \"<what was done>\" --text \"<done; state of the work; next action; open questions>\"")
     left = gitrepo.changed_paths(root)
     if left:
         raise HarnessError(f"uncommitted files would be lost: {', '.join(left[:10])}", "commit them first")

@@ -21,6 +21,8 @@ back, and the question goes to a discovery session. Do not take a second task he
    it matters.
 3. **Build.** Do the steps. The code and its tests go to the implementation agent that CLAUDE.md lists for it; without
    one, write them yourself. Commit as you go and tick what is done: `python harness task progress T-0018 --step 2`.
+   With `--text` give `--title` too: what was done, in up to 60 characters, such as "Pistol stays lowered on stairs". It
+   names the commit, and the owner reads these names. "Progress" or "Update" say nothing.
 4. **Record.** Update the knowledge pages the change makes false and write down what a later session must know.
    `python harness where "<fact>"` names the page; `kb new` creates one for a topic that has none. If the task was cut
    from a discovery document, the rule `harness` says what goes into the page and what to correct in the document.
@@ -55,5 +57,5 @@ A task that proves too big is cut with `python harness task split`. One that wai
 ## Hand-off
 
 The exception, for a task that turned out bigger. The state goes into the task:
-`python harness task progress T-0018 --text "..."` with what is done, the state of the work, the next action and the
+`python harness task progress T-0018 --title "..." --text "..."` with what is done, the state of the work, the next action and the
 open questions.

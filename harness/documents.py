@@ -194,6 +194,18 @@ def blocks(text):
     return found
 
 
+def headline(text, limit=60):
+    """The first statement of a text as a title for a commit: one line, no marks, cut at a word."""
+    line = next((line.strip() for line in (text or "").split("\n") if line.strip()), "")
+    line = re.sub(r"^(?:[-*+]|\d+[.)]|#+)\s+", "", line)
+    line = re.sub(r"^done:\s+(?=\S)", "", re.sub(r"[`*]|\[\[|\]\]", "", line), flags=re.IGNORECASE)
+    line = re.split(r"(?<=[.!?;])\s", line)[0].rstrip(".;: ")
+    line = line[:1].upper() + line[1:]
+    if len(line) <= limit:
+        return line
+    return line[:limit].rsplit(" ", 1)[0].rstrip(",.;:") + "\u2026"
+
+
 def count_lines(text):
     return sum(1 for line in (text or "").split("\n") if line.strip())
 

@@ -1,5 +1,6 @@
 """Issues: problems found on the way that the current task could not fix."""
 
+import documents
 import store
 import tasks
 import workspace
@@ -19,7 +20,7 @@ def new(root, title, domain, severity, problem, evidence, why_not_now, found_in=
         change.put(issue)
         similar = [f"{other.get('id')} ({other.get('title')})"
                    for other in similar_issues(project.of_kind("issue", "open"), title, problem)]
-        return change, f"{identifier}: report {title}", {"id": identifier, "path": issue.path, "similar": similar}
+        return change, f"{identifier} reported: {title}", {"id": identifier, "path": issue.path, "similar": similar}
 
     return workspace.commit_state(root, build)
 
@@ -32,6 +33,6 @@ def close(root, identifier, resolution):
         issue.set_section("Resolution", resolution)
         change = Change()
         change.put(issue, old)
-        return change, f"{identifier}: close", {"id": identifier, "path": issue.path}
+        return change, f"{identifier} closed: {documents.headline(resolution)}", {"id": identifier, "path": issue.path}
 
     return workspace.commit_state(root, build)

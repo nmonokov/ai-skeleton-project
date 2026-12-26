@@ -103,7 +103,7 @@ def _own_gates(root, task, result):
 
 
 def _pass_document_gates(root, identifier, result, no_knowledge, confirmed):
-    """Returns {"change", "path", "absorbed"}: the final documents, already validated."""
+    """Returns {"change", "path", "absorbed", "title", "headline"}: the final documents, already validated."""
     project = Project.load(root)
     main_branch = project.config["main_branch"]
     changed = set(gitrepo.names(root, "diff", "--name-only", "-z", "--no-renames", main_branch, "HEAD"))
@@ -116,7 +116,8 @@ def _pass_document_gates(root, identifier, result, no_knowledge, confirmed):
     change, after = workspace.with_generated(project, change)
     _refuse(identifier, [str(problem) for problem in validate.errors(after)])
     workspace.refuse_new_errors(project, after)
-    return {"change": change, "path": path, "absorbed": absorbed}
+    return {"change": change, "path": path, "absorbed": absorbed, "title": project.find(identifier).get("title"),
+            "headline": documents.headline(result)}
 
 
 def _knowledge_gate(root, project, identifier, changed, pages, no_knowledge):
@@ -240,9 +241,9 @@ def _merge(root, main_root, main_branch, identifier, final):
     change = final["change"]
     incoming = gitrepo.names(root, "diff", "--name-only", "-z", "--no-renames", main_branch, "HEAD")
     workspace.require_main_ready(main_root, [*incoming, *change.paths])
-    finished, tree = gitrepo.commit_unchecked_out(root, change.writes, change.deletes, f"{identifier}: complete")
+    finished, tree = gitrepo.commit_unchecked_out(root, change.writes, change.deletes, f"{identifier}: {final['headline']}")
     merged = gitrepo.output(root, "commit-tree", tree, "-p", main_branch, "-p", finished,
-                            "-m", f"{identifier}: merge {gitrepo.current_branch(root)}")
+                            "-m", f"{identifier} done: {final['title']}")
     remote.discard_generated(main_root)
     gitrepo.run(main_root, "merge", "--quiet", "--ff-only", merged)
     return merged
