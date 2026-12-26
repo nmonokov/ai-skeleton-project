@@ -89,6 +89,11 @@ theirs: files that a running task covers by `touches` or has changed (a hook ref
 too), and building the features of the product, which is the job of Tasks. The main session and the category sessions
 create no code at all; the hook refuses their commits of code on the main branch only while a task runs.
 
+**A refused start leads to a card.** The desktop app starts a session only in a turn that the owner began, not in one that
+another session's message began. If it refuses, show the session as a suggested task (`start_session` with
+`initiation: "own_initiative"`), say in one line that a click is needed, and end the turn. This holds for the main
+session, too. Subagents or work in this session never replace a session of its own.
+
 **When to stop.** The harness reports to a numbered session how full its context is. At the warning, 65 %, finish the current
 piece and start nothing new. At the hand-off, 75 %, write the state where the session's skill says, commit, run
 `python harness session handoff` and do what it prints. It differs: in the desktop app the category session starts the

@@ -326,9 +326,12 @@ Game (main session)
   is said in Tasks. In the terminal nothing nests, so any session in the main checkout can start it.
 - **When to stop.** A hook compares the usage of a numbered session with the real window size: a warning at 65 %, the hand-off at 75 %. The
   session writes its state into the task or discovery document, runs `session handoff` and ends its turn. The app then
-  wakes the category session, which starts the next number beside the old one. Where the app does not allow an automatic
-  start, the category session shows a suggested task and the owner clicks it. In the terminal nobody wakes the category
+  wakes the category session, which starts the next number beside the old one. In the terminal nobody wakes the category
   session, so the session that hands off starts the next one itself.
+- **When the app refuses a start.** It starts a session only in a turn that the owner began, not in one that another
+  session's message began. The session then shows a suggested task, says that a click is needed and stops. Without this
+  rule Claude looks for another way and builds the task with subagents: the work gets done, but the owner finds no
+  session to open or talk to.
 - A discovery session that has written no document yet passes on a note of at most 1000 characters (`--note`), and the
   next one is opened with `session open --after <key>`.
 - The main session and the category sessions are not told to stop. They hold no work of their own, so a compaction costs them

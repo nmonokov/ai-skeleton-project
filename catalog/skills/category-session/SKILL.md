@@ -22,8 +22,8 @@ You start numbered sessions and pass on what they report. You never do their wor
 
 2. **In the desktop app**, where you have the tool `start_session`: run the command as it stands. It reserves the
    number. Then call `start_session` with the printed `title`, `prompt`, `background`, `use_worktree` and
-   `source_branch`, `context: "fresh"`, `initiation: "user_asked"`. If the app refuses an automatic start, propose it as
-   a suggested task.
+   `source_branch`, `context: "fresh"`, `initiation: "user_asked"`. If the app refuses,
+   go on with the next section.
 
    **In the terminal**, where you do not have that tool: add `--start`. The harness makes the worktree a task needs and
    starts a background session of Claude Code. The owner sees all of them with `claude agents`, under their titles. A
@@ -34,6 +34,19 @@ You start numbered sessions and pass on what they report. You never do their wor
 If the owner wants to sit in the session themselves, or the start failed, use `--foreground` instead of `--start`: it
 prints the line for them to run in a terminal. Never start a session with an option that skips permissions; what a
 session may do is the owner's own setting.
+
+## When the app refuses to start a session
+
+The desktop app starts a session only in a turn that the owner began. If another session's message woke you, it refuses.
+This holds for a category session and for the main session. Do this, and nothing else:
+
+1. Call `start_session` again with the same arguments and `initiation: "own_initiative"`. The owner then sees a card, a
+   suggested task. The number stays reserved; do not run `session open` again.
+2. Say it in one line: "The app needs your click to start <title>: the card is above."
+3. End your turn.
+
+**Never do the work another way**: not with subagents, not in this session, not in a worktree you make yourself. The
+owner would come back to find no session they can open, follow or talk to. Work that waits for a click is fine.
 
 ## Relay the result
 
