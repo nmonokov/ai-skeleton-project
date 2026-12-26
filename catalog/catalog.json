@@ -409,6 +409,20 @@
       "rewrite": "the first section is for C beside a scripting language; remove it in a project written wholly in C"
     },
     {
+      "id": "engine-editor",
+      "kind": "rule",
+      "path": "rules/engine-editor.md",
+      "summary": "One editor for one checkout, tasks side by side, the import cache, short paths",
+      "when": "Always loaded; anything that starts or uses the editor of the engine",
+      "phase": "any",
+      "groups": [
+        "engine"
+      ],
+      "requires": [],
+      "license": "MIT",
+      "source": "original"
+    },
+    {
       "id": "throttled-fetch",
       "kind": "skill",
       "path": "skills/throttled-fetch",

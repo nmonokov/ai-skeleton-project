@@ -34,6 +34,20 @@ category inside another: `--categories "Assets,Assets/Music"` makes the category
 Every category works like Discovery, and only Tasks is different: the sessions of all others work freely in the main
 checkout, write documents and make whatever files the topic needs.
 
+**A project with an engine** (Unity, Unreal, Godot and the like). Settle this before anything else, and before you create
+or open a project of the engine:
+
+- **Is there one already?** Look in the folder for the engine's project file (`ProjectSettings/ProjectVersion.txt`,
+  `*.uproject`, `project.godot`), ask which editor is open now, and on which folder. If one is open, ask whether it is
+  the one to use.
+- **Where does it lie in the repository?** In the top folder or in a folder such as `game/`. Moving it later breaks paths.
+- Say what you will do in one sentence: "I use the project you have open in ..." or "There is none, so I would create one
+  in `game/` with version ...". **Create a project only after a yes.** Never close an editor of the person.
+- Large assets: decide about Git LFS before the first commit of them. The skill `github` has the steps.
+- Keep the path of the project short on Windows, and the import cache out of git: add it to `.gitignore` before the first
+  commit.
+- Take the group `engine` in step 3. Its rule says how sessions share the editor, the memory and the disk.
+
 A question the person cannot answer yet, such as the engine or the database, does not hold you up. Note it: it becomes
 the topic of the first discovery (step 8).
 
@@ -60,6 +74,7 @@ The themes:
 | Server or API | `core,code` |
 | Command-line tool, library, script | `core,code`, exclude `perf-reviewer` if speed does not matter |
 | Game | `core,code,game`, and `lua` or `c` for those languages |
+| Anything built in an engine with an editor | add `engine` |
 | Models, textures, icons | include `modeler` |
 | Research, reports, a wiki | `research`, include `scout,stop-slop` |
 

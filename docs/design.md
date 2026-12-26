@@ -403,6 +403,7 @@ places are marked `ADAPT:` in the text, and `check` fails while a marker is left
 | Code, recommended for programs | skills `minimal-code`, `mark-for-cleanup`, `manual-check-steps`; rules `performance`, `testing`, `coding-style`; agents `developer`, `reviewer`, `perf-reviewer`, `code-base-master` |
 | UI | agents `ux-designer`, `designer`, `ui-developer` |
 | Languages | rules `lua-style`, `lua-architecture`, `c-style` |
+| Engine | rule `engine-editor` |
 | Research | `throttled-fetch`, `wiki-doc`, `spreadsheet-report` |
 | Game | agents `game-designer`, `modeler` |
 
