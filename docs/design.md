@@ -324,17 +324,16 @@ Game (main session)
   checkout, so the settings turn this off (`worktree.bgIsolation: "none"`); task sessions are in their worktree already.
 - To land under its category in the sidebar, a numbered session is started by its category session: "take the next task"
   is said in Tasks. In the terminal nothing nests, so any session in the main checkout can start it.
-- **When to stop.** A hook compares usage with the real window size: a warning at 65 %, the hand-off at 75 %. The
+- **When to stop.** A hook compares the usage of a numbered session with the real window size: a warning at 65 %, the hand-off at 75 %. The
   session writes its state into the task or discovery document, runs `session handoff` and ends its turn. The app then
   wakes the category session, which starts the next number beside the old one. Where the app does not allow an automatic
   start, the category session shows a suggested task and the owner clicks it. In the terminal nobody wakes the category
   session, so the session that hands off starts the next one itself.
 - A discovery session that has written no document yet passes on a note of at most 1000 characters (`--note`), and the
   next one is opened with `session open --after <key>`.
-- The main session and the category sessions can fill up, too. They have no state of their own, so `session handoff`
-  reserves a session with the same job and passes on the names of changed files that are not committed. In the desktop
-  app the session above starts it, and the owner that of the main session. In the terminal the owner runs the printed
-  line.
+- The main session and the category sessions are not told to stop. They hold no work of their own, so a compaction costs them
+  nothing, and replacing them would break the chain: the app wakes only the session that started a numbered one.
+  `session handoff` still reserves a successor for them, for an owner who wants a fresh one.
 - A continued task starts from the previous branch, so no work is lost.
 
 ## 10. Parallel sessions

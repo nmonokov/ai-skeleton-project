@@ -167,10 +167,10 @@ An issue that needs no task, such as a duplicate, is closed with a sentence on w
 ## Sessions
 
 Near the end of its context Claude Code compresses a long conversation into a summary (*compaction*), and details get
-lost. The whole structure below exists so that this never happens. Work is split into many short sessions, everything
-important is in files, and a session stops in time: when 75 % of its context is used, it writes its state down and a new
-session goes on from there. The main session and the category sessions have nothing to write down; a new one simply
-takes over the job.
+lost. The whole structure below exists so that this never happens to work in progress. Work is split into many short sessions, everything
+important is in files, and a numbered session stops in time: when 75 % of its context is used, it writes its state down and
+a new session goes on from there. The main session and the category sessions hold no work of their own. They may be
+compressed and simply go on.
 
 ```text
 Shop                              main session: overview, questions, new categories

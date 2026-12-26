@@ -1,6 +1,6 @@
 ---
 name: category-session
-description: "Starts the sessions of a category and relays their results. Use in the session of any category when the owner asks for a discovery, the next task, a given task or an issue, and when a numbered session ended with a hand-off. Use in the main session on \"create the categories\" or \"add a category\", and when the main session or a category session is told to hand off. In the terminal, use it in any session of the main checkout."
+description: "Starts the sessions of a category and relays their results. Use in the session of any category when the owner asks for a discovery, the next task, a given task or an issue, and when a numbered session ended with a hand-off. Use in the main session on \"create the categories\" or \"add a category\", and when the owner wants the main session or a category session replaced by a fresh one. In the terminal, use it in any session of the main checkout."
 ---
 
 # Category session
@@ -40,15 +40,14 @@ session may do is the owner's own setting.
 When a numbered session ends, tell the owner what came out of it in a line or two, with the task ID or the document. A
 background session does not report here: read its document, or `python harness session list`.
 
-## Hand-off of the main session or a category session
+## When your own context is full
 
-You have no state to write down: tasks, documents and the list of sessions are in files. Commit what you changed, run
-`python harness session handoff` and do what it prints. It reserves the next session with the same job.
+Go on. You hold no work of your own, so nothing is lost when Claude Code compacts this conversation. Afterwards run
+`python harness brief` and `python harness session list` before the next step: they say what runs and what waits. Your context
+never keeps you from starting a session.
 
-- **In the desktop app** you end the turn with the printed message. A category session is followed up by the main
-  session, or by the session of its parent category: it calls `start_session` with the title and the prompt of that
-  message. For the main session the owner opens a new session and sends the printed prompt.
-- **In the terminal** you give the owner the printed line to run.
+If the owner wants a fresh session with the same job, commit what you changed, run `python harness session handoff` and do what
+it prints.
 
 ## Create the categories (main session)
 

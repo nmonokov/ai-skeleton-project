@@ -115,18 +115,25 @@ class Hooks(ProjectTest):
         self.assertEqual(entry["files"], ["src/auth.py", "src/cart.py"])
         self.assertEqual((entry["branch"], entry["context_window_size"], entry["context_share"]), ("a", None, None))
 
-    def test_the_main_session_has_nothing_to_save(self):
+    def test_the_main_session_is_never_told_to_hand_off(self):
         def told(session):
             return self.context(self.hook("PostToolUse", self.root, session=session, tool_name="Bash", tool_input={},
                                           transcript_path=self.transcript(155_000)))
 
         self.hook("UserPromptSubmit", self.root, session="m", prompt="How far are we?")
-        self.assertIn("this one has no state to write down", told("m"))
+        self.assertEqual(told("m"), "")
         opened = json.loads(self.run_cli(self.root, "session", "open", "--category", "Discovery")[1])
         self.hook("UserPromptSubmit", self.root, session="n", prompt=opened["prompt"])
         self.assertIn("write the state into the task", told("n"))
 
+    def number(self):
+        """Makes s1 a numbered session: only those are told to stop."""
+        opened = json.loads(self.run_cli(self.root, "session", "open", "--category", "Discovery")[1])
+        self.hook("UserPromptSubmit", self.root, prompt=opened["prompt"])
+
     def test_context_usage_against_the_reported_window(self):
+        self.number()
+
         def tool(tokens, size=400_000):
             return self.context(self.hook("PostToolUse", self.root, tool_name="Bash", tool_input={},
                                           transcript_path=self.transcript(tokens),
@@ -139,11 +146,13 @@ class Hooks(ProjectTest):
         self.assertEqual(tool(310_000), "")
         self.assertIn("Context 82% used", tool(328_000))
         self.assertEqual(self.hook("UserPromptSubmit", self.root, prompt="x", transcript_path=self.transcript(330_000)), None)
-        self.assertEqual(registry.get(self.root, "session-s1")["context_share"], 0.825)
+        self.assertEqual(registry.identify(self.root, "s1")["context_share"], 0.825)
         self.assertEqual(tool(100_000), "")  # compacted
         self.assertIn("Context 66% used", tool(264_000))
 
     def test_context_usage_with_an_assumed_window(self):
+        self.number()
+
         def prompt(tokens):
             return self.context(self.hook("UserPromptSubmit", self.root, prompt="x",
                                           transcript_path=self.transcript(tokens)))

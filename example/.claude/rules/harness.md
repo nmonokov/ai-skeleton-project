@@ -5,8 +5,8 @@ commands. Where there is no command `python`, as on many Linux and macOS compute
 the skills. The procedures are in the skills `category-session`, `discovery-session`, `task-session` and `github`.
 
 Near the end of its context Claude Code compresses a conversation into a summary (compaction), and details get lost. So
-work is split into short sessions and everything important is in files: a session stops when 75 % of its context is
-used, and compaction never happens.
+work is split into short sessions and everything important is in files: a numbered session stops when 75 % of its context is
+used, before that happens.
 
 ## Where the truth is
 
@@ -89,11 +89,14 @@ theirs: files that a running task covers by `touches` or has changed (a hook ref
 too), and building the features of the product, which is the job of Tasks. The main session and the category sessions
 create no code at all; the hook refuses their commits of code on the main branch only while a task runs.
 
-**When to stop.** The harness reports how full the context is. At the warning, 65 %, finish the current piece and start
-nothing new. At the hand-off, 75 %, write the state where the session's skill says, commit, run
+**When to stop.** The harness reports to a numbered session how full its context is. At the warning, 65 %, finish the current
+piece and start nothing new. At the hand-off, 75 %, write the state where the session's skill says, commit, run
 `python harness session handoff` and do what it prints. It differs: in the desktop app the category session starts the
-next one, so that it appears beside this one; in the terminal this session starts it. The main session and the category
-sessions have no state to write down: they commit what they changed, and a new session goes on with the same job.
+next one, so that it appears beside this one; in the terminal this session starts it.
+
+**The main session and the category sessions do not stop.** They hold no work of their own: tasks, documents and the list of
+sessions are in files. They are compacted and go on, are told no limit, and start new sessions at any fill level. After a
+compaction they run `python harness brief` before the next step.
 
 ## Agents and copied parts
 

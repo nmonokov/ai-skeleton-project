@@ -217,14 +217,13 @@ def _hand_over_the_lead(root, project, entry, note):
             while f"{stem}-{number}" in keys:
                 number += 1
             key = f"{stem}-{number}"
-            lines = [f"You are {kind} of the project {config['name']}. You go on for one that reached its context limit.",
+            lines = [f"You are {kind} of the project {config['name']}. You go on for one that has stopped.",
                      f"1. Run `python harness brief --session {key}`: it says what your job is and how the project stands.",
                      "2. Load the skill category-session and wait for the owner."]
             lines += [f"The session before left this note:\n\n{note}"] if note else []
             left = sorted(set(entry["files"]) & set(gitrepo.changed_paths(project.root)))
             lines += [f"It changed these files and did not commit them: {', '.join(left)}"] if left else []
-            lines += ["", _RULES, "When the harness announces the context limit, commit what you changed, run "
-                      "`python harness session handoff` and do what it prints. You have no state to write down."]
+            lines += ["", _RULES]
             return registry.new_entry(key, title, state="opened", leads=title if category else MAIN, prompt="\n".join(lines))
 
         following = registry.create_numbered(root, build)
@@ -232,11 +231,11 @@ def _hand_over_the_lead(root, project, entry, note):
     prompt = launch.first_prompt(following["key"])
     if category:
         starter = f'Session of the category "{category["parent"]}"' if category["parent"] else "Main session"
-        message = (f'The category session "{title}" reached its context limit and stopped; nothing is lost. {starter}: start '
+        message = (f'The category session "{title}" has stopped; nothing is lost. {starter}: start '
                    f'the next one with start_session, title "{title}", use_worktree false, prompt "{prompt}". If no session '
                    "does it, the owner opens a new session in the project folder and sends it that prompt.")
     else:
-        message = ("The main session reached its context limit and stopped; nothing is lost. Please open a new session in the "
+        message = ("The main session has stopped; nothing is lost. Please open a new session in the "
                    f'project folder and send it this: "{prompt}"')
     return {"message": message, "command": launch.owner_line(project.root, title, following["key"]), "title": title,
             "prompt": prompt, "leads": True}

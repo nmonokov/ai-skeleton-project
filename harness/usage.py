@@ -51,15 +51,15 @@ def measure(transcript_path, window_size, settings):
 
 SAVE_FIRST = ("Hand off now: write the state into the task (python harness task progress) or the discovery document, commit, "
               "run python harness session handoff and do what it prints. Start nothing new.")
-NOTHING_TO_SAVE = ("Hand off now: commit what you changed, run python harness session handoff and do what it prints. A new "
-                   "session goes on with the same job, and this one has no state to write down. Start nothing new.")
 
 
 def announcement(measured, reported, settings, leads=False):
     """(message or None, share to remember as reported). Each threshold speaks once, the hand-off every 5 % again.
 
-    `leads` is the main session or a category session: it holds no work of its own.
+    `leads` is the main session or a category session. It holds no work of its own, so it is compacted and goes on.
     """
+    if leads:
+        return None, 0
     share, warn, limit = measured["share"], settings["warn_share"], settings["handoff_share"]
     if share < warn:
         return None, 0  # also after a compaction, so that the warning can come again
@@ -73,7 +73,7 @@ def announcement(measured, reported, settings, leads=False):
     if share >= limit:
         if reported >= limit and share < reported + REPEAT_STEP:
             return None, reported
-        return state + (NOTHING_TO_SAVE if leads else SAVE_FIRST), share
+        return state + SAVE_FIRST, share
     if reported >= warn:
         return None, reported
     return state + f"Finish the current piece and start nothing new; the hand-off comes at {limit:.0%}.", share
