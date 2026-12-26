@@ -7,6 +7,15 @@ description: "Starts the sessions of a category and relays their results. Use in
 
 You start numbered sessions and pass on what they report. You never do their work here, so this session stays short.
 
+## Contents
+
+- [Start a numbered session](#start-a-numbered-session)
+- [When the app refuses to start a session](#when-the-app-refuses-to-start-a-session)
+- [Tasks one after another while the owner is away](#tasks-one-after-another-while-the-owner-is-away)
+- [Relay the result](#relay-the-result)
+- [When your own context is full](#when-your-own-context-is-full)
+- [Create the categories (main session)](#create-the-categories-main-session)
+
 ## Start a numbered session
 
 1. Pick the row that fits:
@@ -37,7 +46,8 @@ session may do is the owner's own setting.
 
 ## When the app refuses to start a session
 
-The desktop app starts a session only in a turn that the owner began. If another session's message woke you, it refuses.
+The desktop app starts a session in a turn that the owner began, and in one where it wakes you because a session you
+started has finished. If a message of another session woke you, it refuses.
 This holds for a category session and for the main session. Do this, and nothing else:
 
 1. Call `start_session` again with the same arguments and `initiation: "own_initiative"`. The owner then sees a card, a
@@ -47,6 +57,32 @@ This holds for a category session and for the main session. Do this, and nothing
 
 **Never do the work another way**: not with subagents, not in this session, not in a worktree you make yourself. The
 owner would come back to find no session they can open, follow or talk to. Work that waits for a click is fine.
+
+## Tasks one after another while the owner is away
+
+In the desktop app one message in Tasks begins the chain: "take the tasks one after another until none is left", or
+"T-0018 to T-0021, two at a time". Each task session wakes you when it ends, and you start the next one.
+
+1. Before the first start, tell the owner what stops the chain: the table below, a computer that goes to sleep, and a
+   permission question in a task session, which waits there for them.
+2. Open each session with `--topic "The owner is away. Where you need them, block the task instead of waiting."` and start
+   it. Start as many as the owner named, one if they named none. End your turn.
+3. When the app wakes you, look at `project/MASTER.md`, not only at the report. Say in a line what became of the task. Then
+   run `python harness next` and start the task it names. With two at a time the app wakes you once both have ended.
+4. A blocked task does not end the chain; tasks that wait for it stay planned. When nothing can start any more, sum up:
+   done, blocked and why, what the owner has to try by hand.
+
+| What breaks the chain | What the owner does |
+|---|---|
+| A message of another session, not of the owner, began your turn: the start is refused | clicks the card, or writes "go on with the next task" here |
+| A task session failed, was stopped or hit the usage limit of the account: you are not woken | once the limit is over, writes "go on" in the task session; when it has ended, "go on with the next task" here |
+| The owner talked to a task session directly: you are not woken when it ends | writes "go on with the next task" here |
+| Many wake-ups in a row without a message of the owner: the app stops waking you; it does not say after how many | writes "go on with the next task" here |
+
+The harness cannot see or test any of this. It is how the desktop app described itself to Claude in December 2026, and it
+may change. If it behaves otherwise, tell the owner what you saw.
+
+In the terminal nothing wakes you: the owner says "take the next task" each time.
 
 ## Relay the result
 

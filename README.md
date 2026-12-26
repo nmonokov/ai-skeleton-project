@@ -190,6 +190,12 @@ copy of the project for each task (a git worktree), so that two tasks can run at
 If two sessions touch the same files, both are told: at once for files Claude edits, at the commit for files a script
 made. The first to finish merges; the second brings the changes in and passes the checks again.
 
+**While you are away** (desktop app): write "take the tasks one after another until none is left" in Tasks. When a task is
+finished, Tasks starts the next one. A task that needs you is set aside with a note on what is missing. The chain stops if
+a session fails, reaches the usage limit of your account or waits for a permission, if you write in one of the task
+sessions yourself, or if the computer goes to sleep. Then write "go on with the next task" in Tasks. If a card with a
+suggested session waits there, click it.
+
 In the desktop app the sessions stand under their category in the sidebar. In the terminal you need no session for a
 category: say the same sentences in the session you have. The new ones run in the background, and `claude agents` lists
 them.

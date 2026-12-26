@@ -36,7 +36,8 @@ back, and the question goes to a discovery session. Do not take a second task he
    `python harness task complete T-0018 --result "<what changed>"`. It brings in the main branch, checks the documents,
    runs the project's checks, merges, closes the issues the task fixes, and pushes if the project is set to. Fix what it
    refuses and run it again.
-8. **Close.** Tell the owner what is different now, and that this session is finished.
+8. **Close.** Tell the owner what is different now, and that this session is finished. End your turn: in the desktop app
+   that wakes the category session, which may have the next task to start.
 
 ## A gap in the task
 
