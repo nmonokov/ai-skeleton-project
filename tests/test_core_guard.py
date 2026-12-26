@@ -8,7 +8,9 @@ import unittest
 from test_core_support import HARNESS, ProjectTest, git  # first: it puts the harness on the path
 
 import commandguard
+import gitrepo
 import secretscan
+import validate
 
 # Built from pieces, so that no file of this repository holds something that looks like a key.
 SAMPLES = {
@@ -298,6 +300,26 @@ class Secrets(ProjectTest):
         path = next((self.root / "project/tasks/planned").glob(f"{self.new_task()}*"))
         self.write(self.root, "project/tasks/planned/T-0001-copy.md", path.read_text(encoding="utf-8"))
         self.assertIn("T-0001 exists twice", self.failure("commit", "-m", "x", "--", "src/sketch.py"))
+
+    def test_a_commit_of_many_files_starts_few_git_calls(self):
+        for number in range(30):
+            self.write(self.root, f"src/made/{number}.txt", "x\n")
+        self.write(self.root, "stray.md", "x\n")
+        git(self.root, "add", "src/made", "stray.md")
+        git(self.root, "rm", "--quiet", "src/other.py")
+        calls, real = [], gitrepo.run
+
+        def counted(*arguments, **options):
+            calls.append(arguments)
+            return real(*arguments, **options)
+
+        gitrepo.run = counted
+        try:
+            refused, _, _ = validate.of_commit(self.root)
+        finally:
+            gitrepo.run = real
+        self.assertEqual([problem.path for problem in refused], ["stray.md"])
+        self.assertLess(len(calls), 15)
 
     def test_state_commits_are_searched_too(self):
         error = self.refused(self.root, "issue", "new", "--title", "Leak", "--domain", "cart", "--severity", "minor",

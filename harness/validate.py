@@ -93,14 +93,21 @@ def _key(problem):
 
 
 def _state(root, paths, source, index=None):
-    """The change that gives these files the text they have in HEAD or in the index."""
+    """The change that gives these files the state they have in HEAD or in the index.
+
+    Only documents and harness.json get their text. Of all others a check needs the name, and a git call for each file
+    of a large commit takes minutes.
+    """
+    listing = ("ls-tree", "-r", "-z", "--name-only", "HEAD") if source == "HEAD:" else ("ls-files", "-z", "--cached")
+    there = set(gitrepo.run(root, *listing, check=False, index=index).stdout.split("\0"))  # no HEAD: the first commit
     change = Change()
     for path in paths:
-        found = gitrepo.run(root, "show", source + path, check=False, index=index)
-        if found.returncode:
+        if path not in there:
             change.deletes.add(path)
+        elif path.endswith(".md") or path == configuration.FILE_NAME:
+            change.writes[path] = gitrepo.run(root, "show", source + path, index=index).stdout
         else:
-            change.writes[path] = found.stdout
+            change.writes[path] = ""
     return change
 
 
