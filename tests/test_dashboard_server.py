@@ -10,7 +10,7 @@ import tempfile
 import threading
 import time
 import unittest
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timezone
 from pathlib import Path
 from unittest import mock
 from urllib.parse import quote
@@ -131,14 +131,12 @@ class ProjectTabsTest(ServerCase):
                          [(self.id, "Tidewater"), (self.second, "Night Market")])
         self.assertEqual(found["projects"][1]["marks"], ["1 blocked task"])
 
-    def test_a_session_near_its_limit_is_marked(self):
+    def test_a_full_session_is_no_business_of_the_owner(self):
         folder = SECOND / ".git" / "harness" / "sessions"
         self.addCleanup(lambda: (folder / "one.json").unlink())
-        now = datetime.now(timezone.utc)
-        for share, seen, marked in ((0.7, now, True), (0.5, now, False), (0.7, now - timedelta(days=2), False)):
-            demo.write(folder / "one.json", json.dumps({"state": "active", "context_share": share,
-                                                        "last_seen": seen.isoformat()}))
-            self.assertEqual("a session is near its context limit" in self.tabs()[self.second]["marks"], marked)
+        demo.write(folder / "one.json", json.dumps({"state": "active", "context_share": 0.9,
+                                                    "last_seen": datetime.now(timezone.utc).isoformat()}))
+        self.assertEqual(self.tabs()[self.second]["marks"], ["1 blocked task"])
 
     def test_a_broken_project_keeps_its_tab_and_the_others(self):
         broken = self.base / "broken"
@@ -262,6 +260,15 @@ class GitViewTest(ServerCase):
         self.assertIn({"status": "M", "path": "src/cargo-hold.py"}, cargo["uncommitted"])
         self.assertEqual(view["commits"][0]["subject"], "Entry point")
         self.assertIn("main", view["commits"][0]["refs"])
+
+    def test_a_task_that_takes_over_main_is_left_out_of_the_commits(self):
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
+            root = Path(folder)
+            demo.git(root, "init", "--quiet", "-b", "main")
+            for title in ("Start", "Merge branch 'main' into task-0001", "T-0001 done: Sign-in asks for a code"):
+                demo.git(root, "commit", "--quiet", "--allow-empty", "-m", title)
+            subjects = [commit["subject"] for commit in gitview.collect(root)["commits"]]
+        self.assertEqual(subjects, ["T-0001 done: Sign-in asks for a code", "Start"])
 
     def test_the_task_is_read_from_the_branch_name(self):
         for branch, task in (("task/T-0007-cargo", "T-0007"), ("task-0018-2", "T-0018"), ("feature/list-0007", None),

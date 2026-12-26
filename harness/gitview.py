@@ -176,10 +176,11 @@ def _uncommitted(path):
 
 
 def _commits(root, main):
-    """The newest commits of every local branch together."""
+    """The newest commits of every local branch together, without those that only bring main into the branch of a task."""
     fields = "%H%x00%an%x00%cI%x00%s%x00%D"
     try:
         output = git(root, "log", "--branches", "--date-order", f"--max-count={MAX_COMMITS}", f"--format={fields}",
+                     "--invert-grep", "--grep=^Merge branch .* into ",
                      "--decorate-refs=refs/heads", "--decorate-refs=refs/tags")
     except GitError:
         return []

@@ -21,7 +21,6 @@ import config
 import documents
 import gitview
 import projects
-import registry
 import stats
 import store
 from errors import HarnessError
@@ -192,9 +191,6 @@ def _tab(name, folder):
         blocked = sum(1 for path in (folder / documents.place("tasks", "blocked")).glob("*.md") if documents.ANY_ID.match(path.name))
         if blocked:
             tab["marks"].append(f"{blocked} blocked task{'s' if blocked > 1 else ''}")
-        live = registry.running(folder, settings["limits"]["abandoned_hours"])
-        if any((entry.get("context_share") or 0) >= settings["context"]["warn_share"] for entry in live):
-            tab["marks"].append("a session is near its context limit")
     except Exception:  # Its own tab says what is wrong; the other tabs must stay.
         tab["marks"].append("cannot be read completely")
     return tab

@@ -33,10 +33,34 @@ const SECTIONS = [
   ["problems", "Problems", problems],
 ];
 
+// Sections whose entries are documents. Each has a view of its own: the list on the left, the open document beside it.
+// `groups` gives [key, label, items, open]; an item is {ref, id, title, note}.
+const LIBRARIES = {
+  tasks: { one: "task", groups: ({ tasks: all }) => ["in-progress", "blocked", "planned", "completed", "canceled"].map((status) => [
+    status, STATUSES.find(([name]) => name === status)[1], list(all).filter((task) => task.status === status)
+      .sort(status === "completed" || status === "canceled" ? newest("finished") : (a, b) => natural(a.id, b.id))
+      .map((task) => ({ ref: task.id, id: task.id, title: task.title, note: task.domain })), status !== "canceled"]) },
+  discovery: { one: "document", groups: ({ discovery: all }) => [...groupBy([...list(all)].sort((a, b) =>
+    natural(a.category, b.category) || natural(a.title, b.title)), (item) => item.category || "No category")].map(([name, items]) => [
+    name, name, items.map((item) => ({ ref: `document:${item.slug}`, title: item.title, note: item.status })), true]) },
+  knowledge: { one: "page", groups: ({ knowledge: all }) => [...groupBy([...list(all)].sort((a, b) =>
+    natural(a.domain, b.domain) || natural(a.title, b.title)), (page) => page.domain || "No domain")].map(([name, items]) => [
+    name, name, items.map((page) => ({ ref: `page:${page.slug}`, title: page.title })), true]) },
+  issues: { one: "issue", groups: ({ issues: all }) => {
+    const entry = (issue) => ({ ref: issue.id, id: issue.id, title: issue.title, note: issue.domain });
+    const open = list(all).filter((issue) => issue.status !== "closed");
+    const closed = list(all).filter((issue) => issue.status === "closed").sort(newest("closed"));
+    const names = SEVERITIES.map(([name]) => name);
+    return [...SEVERITIES.map(([name, label]) => [name, label, open.filter((issue) =>
+      (names.includes(issue.severity) ? issue.severity : "backlog") === name).map(entry), true]),
+    ["closed", "Closed", closed.map(entry), false]];
+  } },
+};
+
 const byId = (id) => document.getElementById(id);
 // Everything about the open project. Another project gets a new object, so a late answer cannot land in it.
 const blank = (project) => ({ project, snapshot: null, git: null, stats: null, error: null, document: null, opener: null,
-  texts: {}, rendered: 0, category: null, abort: new AbortController() });
+  view: null, full: false, scroll: 0, texts: {}, rendered: 0, category: null, abort: new AbortController() });
 let state = blank(null);
 const chosenCategories = new Map(); // By project: the category the owner opened. The address keeps it over a reload.
 let known = null; // The projects of this computer; null until the server has named them.
@@ -153,7 +177,23 @@ function groupBy(items, key) {
 
 // References: "T-0012", "I-0003", "page:account/mfa", "document:ideas/trade", "path:docs/plan.md"
 
+// The part of the address behind "#" says what is open:
+//   #open=T-0012             the dashboard with the task at the side
+//   #open=T-0012&full=1      the same task in a window over the dashboard
+//   #view=tasks&open=T-0012  the list of all tasks with this one beside it
 const hashOf = (ref) => `#open=${encodeURIComponent(ref)}`;
+const inFull = (ref) => `${hashOf(ref)}&full=1`;
+const inLibrary = (view, ref) => `#view=${view}${ref ? `&open=${encodeURIComponent(ref)}` : ""}`;
+
+function place() {
+  const parts = new URLSearchParams(location.hash.slice(1));
+  const view = Object.hasOwn(LIBRARIES, parts.get("view") ?? "") ? parts.get("view") : null;
+  return { view, ref: parts.get("open"), full: !view && parts.has("full") };
+}
+
+// The list a document belongs to; a file outside of all lists opens beside the present one.
+const libraryOf = (ref) => (/^T-/.test(ref) ? "tasks" : /^I-/.test(ref) ? "issues" : ref.startsWith("page:") ? "knowledge"
+  : ref.startsWith("document:") ? "discovery" : state.view);
 
 function resolve(ref) {
   const data = state.snapshot ?? {};
@@ -266,8 +306,8 @@ function overview({ snapshot, stats }) {
         `${count("blocked")} blocked`] : "none blocked"),
       tile("issues", "Open issues", String(openIssues.length), blocking ? [icon("◆", "critical"),
         `${blocking} blocking`] : "none blocking"),
-      tile("sessions", "Live sessions", String(live.length), conflicts ? [icon("▲", "warning"),
-        `${conflicts} overlapping`] : "no overlaps"),
+      tile("sessions", "Live sessions", String(live.length), conflicts ? `${plural(conflicts, "file")} edited by two`
+        : "no file edited by two"),
       tile("agents", "Output tokens", tokens, stats?.available ? plural(stats.totals.agent_runs, "agent run")
         : stats?.pending ? "" : "no transcripts"),
       tile("problems", "Validation", found ? String(found) : "OK", errors ? [icon("◆", "critical"),
@@ -388,9 +428,6 @@ function tabs(items) {
     tabindex: item === reachable ? "0" : "-1" }, item.content));
 }
 
-const mark = (glyph, tone, text) => h("span", { class: "mark", title: text }, icon(glyph, tone),
-  h("span", { class: "unseen" }, text));
-
 function sessions({ snapshot, stats }) {
   const all = list(snapshot.sessions);
   const categories = [...list(snapshot.categories)];
@@ -409,7 +446,7 @@ function sessions({ snapshot, stats }) {
   return [
     h("div", { class: "tabs categories", role: "tablist", "aria-label": "Categories" }, tabs(tops.map((top) => ({
       id: `${idOf(top)}-tab`, key: top.name, selected: top === chosen, panel: idOf(top), href: "#sessions",
-      content: [top.name, h("span", { class: "count" }, String(top.own.length)), categoryMark(top.own, view)] })))),
+      content: [top.name, h("span", { class: "count" }, String(top.own.length))] })))),
     tops.map((top) => h("div", { id: idOf(top), "data-key": `panel ${top.name}`, role: "tabpanel", class: "tree",
       "aria-labelledby": `${idOf(top)}-tab`, hidden: top !== chosen },
       top.own.length > 0 && h("div", { class: "session heading", "aria-hidden": "true" }, ["Session", "State", "Task",
@@ -448,15 +485,6 @@ function chooseCategory(name) {
   render();
 }
 
-function categoryMark(own, { shared, limits }) {
-  const live = own.filter(isLive);
-  const share = Math.max(0, ...live.map((session) => session.context_share ?? 0));
-  const texts = [live.some((session) => [...shared.values()].some((editors) => editors.includes(session)))
-    && "sessions overlap", share >= limits.warn_share && "a session is near its context limit"].filter(Boolean);
-  if (!texts.length) return null;
-  return share >= limits.handoff_share ? mark("◆", "critical", texts.join(", ")) : mark("▲", "warning", texts.join(", "));
-}
-
 function categoryContent(name, names, depth, view) {
   const own = [...(view.groups.get(name) ?? [])];
   const isTasks = view.categories.find((category) => category.name === name).kind === "implementation";
@@ -479,22 +507,24 @@ function categoryContent(name, names, depth, view) {
 function sessionLine(session, depth, usage, { shared, limits }) {
   const share = typeof session.context_share === "number" ? session.context_share : null;
   const live = isLive(session);
-  const tone = !live || share < limits.warn_share ? "" : share < limits.handoff_share ? "warning" : "critical";
+  const stops = session.number != null; // The main session and those of a category are compacted and go on.
+  const tone = !live || !stops || share < limits.warn_share ? "" : share < limits.handoff_share ? "warning" : "critical";
   const conflicts = [...shared].filter(([, editors]) => editors.includes(session));
   const label = (name, content) => h("span", { "data-label": name }, content);
   const total = usage ? add(usage.tokens?.output, usage.agent_tokens?.output) : null;
   return h("div", { class: live ? "session" : "session past", "data-key": session.claude_session_id || session.title },
     h("div", { class: `session-title depth-${Math.min(depth, 4)}` }, session.title,
       session.branch && session.task && h("span", { class: "branch" }, session.branch),
-      conflicts.map(([file, editors]) => h("span", { class: "overlap" }, icon("▲", "warning"), "Also edited by ",
-        editors.filter((other) => other !== session && (!other.task || other.task !== session.task))
-          .map((other) => other.title).join(", "), ": ", h("code", null, file)))),
+      conflicts.length > 0 && fold("shared", `${plural(conflicts.length, "file")} also edited by another session`,
+        h("ul", { class: "files" }, conflicts.map(([file, editors]) => h("li", null, h("code", null, file), " ",
+          editors.filter((other) => other !== session && (!other.task || other.task !== session.task))
+            .map((other) => other.title).join(", ")))))),
     label("State", [h("span", { class: live ? "dot live" : "dot", "aria-hidden": "true" }),
       isRunning(session) && !live ? "silent" : session.state || "unknown"]),
     label("Task", session.task ? idLink(session.task) : "–"),
     label("Context used", share === null ? h("span", { class: "quiet" }, NO_DATA) : [meter(share, tone),
       h("span", { class: "share" }, `${Math.round(share * 100)}%`),
-      live && share >= limits.warn_share && h("span", { class: "limit" }, share >= limits.handoff_share ? "hand off" : "near limit")]),
+      live && stops && share >= limits.warn_share && h("span", { class: "limit" }, share >= limits.handoff_share ? "hand off" : "near limit")]),
     label("Output", h("span", { class: total === null ? "quiet" : null }, number(total))),
     label("Active time", h("span", { class: usage?.seconds == null ? "quiet" : null }, duration(usage?.seconds))),
     label("Last seen", when(session.last_seen)));
@@ -546,6 +576,28 @@ function agents({ snapshot, stats }) {
   ];
 }
 
+// Versions of the harness before December 2026 named commits "T-0012: progress". The title of the task says more.
+const BARE = /^([TI]-\d+): (progress|complete|merge|start|continue|blocked|unblocked|released|canceled|close)( \S+| on \S+)?$/;
+
+function subjectOf(subject) {
+  const [, id, what] = BARE.exec(subject) ?? [];
+  const found = id && resolve(id);
+  return found ? `${id} ${{ complete: "done", merge: "merged", start: "started", continue: "continued", close: "closed" }[what] ?? what}: ${
+    found.title}` : subject;
+}
+
+// Commits with the same words one after another are one line.
+function gathered(commits) {
+  const lines = [];
+  for (const commit of commits) {
+    const subject = subjectOf(commit.subject);
+    const last = lines.at(-1);
+    if (last?.subject === subject && !list(commit.refs).length) last.times += 1;
+    else lines.push({ ...commit, subject, times: 1 });
+  }
+  return lines;
+}
+
 function git({ git: view }) {
   if (!view || view.pending) return empty("Reading the repository…");
   if (view.error) return empty(`Git gave no answer: ${view.error}`);
@@ -560,11 +612,12 @@ function git({ git: view }) {
     free.length > 0 && [h("h3", null, "Branches without a worktree"),
       table(["Branch", "Task", "Against " + (view.main ?? "main"), "Last commit", "When"], free.map((branch) =>
         row(branch.name, [h("code", null, branch.name), branch.task ? idLink(branch.task) : "–", distance(branch),
-          h("span", null, renderInline(branch.subject, link)), when(branch.date)])))],
+          h("span", null, renderInline(subjectOf(branch.subject), link)), when(branch.date)])))],
     h("h3", null, "Recent commits"),
-    list(view.commits).length ? h("ol", { class: "commits" }, view.commits.map((commit) =>
+    list(view.commits).length ? h("ol", { class: "commits" }, gathered(view.commits).map((commit) =>
       h("li", { "data-key": commit.hash }, h("code", null, commit.hash),
-        h("span", null, renderInline(commit.subject, link), list(commit.refs).map((ref) => [" ", chip(ref)])),
+        h("span", null, renderInline(commit.subject, link), commit.times > 1 && h("span", { class: "quiet" },
+          ` ${commit.times} commits`), list(commit.refs).map((ref) => [" ", chip(ref)])),
         h("span", { class: "quiet" }, commit.author), h("span", { class: "quiet" }, when(commit.date)))))
       : empty("No commits yet."),
   ];
@@ -635,7 +688,14 @@ function render() {
   const name = snapshot?.name || known?.find((project) => project.id === state.project)?.name || "Projects";
   document.title = `${name} dashboard`;
   byId("title").textContent = `${name} dashboard`;
-  if (snapshot) {
+  document.body.classList.toggle("in-library", Boolean(snapshot && state.view));
+  for (const button of byId("nav").children) {
+    if (button.dataset.nav === state.view) button.setAttribute("aria-current", "page");
+    else button.removeAttribute("aria-current");
+  }
+  if (snapshot && state.view) {
+    update(byId("view"), library());
+  } else if (snapshot) {
     update(byId("view"), SECTIONS.map(([id, title, view]) => h("section", { id, "data-key": id },
       h("h2", null, title), h("div", { class: "content" }, view(state)))));
   } else if (known && !known.length) {
@@ -653,26 +713,69 @@ function renderTabs() {
     id: tabId(project.id), key: project.id, selected: project.id === state.project, panel: "view", title: project.path,
     href: addressOf(project.id),
     content: [h("span", { class: "tab-name" }, project.name),
-      project.marks.length > 0 && project.id !== state.project && mark("▲", "warning", project.marks.join(", "))] }))));
+      project.marks.length > 0 && project.id !== state.project && h("span", { class: "tab-note" },
+        project.marks.join(", "))] }))));
   if (byId("projects").querySelector("[aria-selected=true]")) byId("view").setAttribute("aria-labelledby", tabId(state.project));
   else byId("view").removeAttribute("aria-labelledby");
 }
 
+// The open document in two parts: what stands above it, and its text.
+function documentTop(shown) {
+  return h("div", null, shown.id && h("span", { class: "id" }, shown.id), h("h2", { tabindex: "-1" }, shown.title),
+    h("p", { class: "path" }, shown.path, shown.worktree && ` in the worktree ${shown.worktree}`));
+}
+
+function documentText(shown) {
+  return [shown.error ? empty(shown.error) : shown.text === null ? empty("Opening…") : renderMarkdown(shown.text, link),
+    shown.truncated && empty("The file is longer than this page shows.")];
+}
+
+function library() {
+  const { view, snapshot, document: shown } = state;
+  const { one, groups } = LIBRARIES[view];
+  const filled = groups(snapshot).filter(([, , items]) => items.length);
+  const label = SECTIONS.find(([id]) => id === view)[1];
+  return h("div", { class: shown ? "library opened" : "library", "data-key": `library ${view}` },
+    h("nav", { class: "list", "aria-label": label }, h("h2", null, label),
+      filled.length ? filled.map(([key, name, items, isOpen]) => fold(key,
+        [name, h("span", { class: "count" }, String(items.length))],
+        h("ul", null, items.map((item) => h("li", { "data-key": item.ref }, h("a", { href: inLibrary(view, item.ref),
+          "aria-current": item.ref === shown?.ref ? "true" : null },
+          (item.id || item.note) && h("span", { class: "list-top" }, item.id && h("span", { class: "id" }, item.id),
+            h("span", { class: "quiet" }, item.note)), h("span", null, item.title))))),
+        isOpen || items.some((item) => item.ref === shown?.ref))) : empty("Nothing here yet.")),
+    shown ? h("article", { class: "page", "data-key": shown.ref }, h("div", { class: "sheet" },
+      h("a", { class: "back", href: inLibrary(view) }, `All ${label.toLowerCase()}`),
+      h("div", { class: "sheet-top" }, documentTop(shown)), documentText(shown)))
+      : h("div", { class: "page", "data-key": "nothing" }, empty(`Choose a ${one} in the list.`)));
+}
+
+// The document over the dashboard: at the side, or in a window that keeps everything behind it still.
 function renderPanel() {
   const panel = byId("panel");
-  const shown = state.document;
+  const shown = state.view ? null : state.document;
+  const full = Boolean(shown && state.full);
   document.body.classList.toggle("with-panel", Boolean(shown));
+  document.documentElement.classList.toggle("still", full);
+  for (const behind of document.querySelectorAll(".top, main")) behind.inert = full;
+  byId("shade").hidden = !full;
   panel.hidden = !shown;
+  panel.classList.toggle("full", full);
+  for (const [name, value] of [["role", "dialog"], ["aria-modal", "true"]]) {
+    if (full) panel.setAttribute(name, value);
+    else panel.removeAttribute(name);
+  }
   if (!shown) return;
-  const body = shown.error ? empty(shown.error) : shown.text === null ? empty("Opening…") : renderMarkdown(shown.text, link);
   update(panel,
-    h("div", { class: "panel-top" },
-      h("div", null, shown.id && h("span", { class: "id" }, shown.id), h("h2", { tabindex: "-1" }, shown.title),
-        h("p", { class: "path" }, shown.path, shown.worktree && ` in the worktree ${shown.worktree}`)),
-      h("button", { type: "button", class: "close", "data-close": "", "aria-label": "Close the document" }, "Close")),
-    h("div", { class: "panel-body", "data-key": shown.ref }, body,
-      shown.truncated && empty("The file is longer than this page shows.")));
+    h("div", { class: "panel-top" }, documentTop(shown), h("div", { class: "panel-buttons" },
+      full ? h("button", { type: "button", class: "close", "data-key": "minimize", "data-minimize": "" }, "To the side")
+        : h("button", { type: "button", class: "close", "data-key": "expand", "data-expand": "" }, "Expand"),
+      h("button", { type: "button", class: "close", "data-key": "close", "data-close": "",
+        "aria-label": "Close the document" }, "Close"))),
+    h("div", { class: "panel-body", "data-key": shown.ref }, documentText(shown)));
 }
+
+const renderDocument = () => (state.view ? render() : renderPanel());
 
 async function read(path, signal) {
   const answer = await fetch(path, { signal });
@@ -708,28 +811,46 @@ async function refreshDocument() {
   if (state.document !== shown) return; // Another document was opened meanwhile.
   if (Object.entries(next).some(([key, value]) => shown[key] !== value)) {
     Object.assign(shown, next);
-    renderPanel();
+    renderDocument();
   }
 }
 
 async function followHash() {
-  const ref = /^#open=(.+)$/.exec(location.hash);
-  if (!ref) {
+  const { view, ref: name, full } = place();
+  const moved = view !== state.view;
+  if (moved) {
+    if (!state.view) state.scroll = scrollY;
+    if (state.document?.ref !== name) state.document = null;
+    Object.assign(state, { view, full });
+    renderPanel();
+    render();
+    scrollTo(0, view ? 0 : state.scroll);
+  }
+  if (!name) {
     if (!state.document) return;
     state.document = null;
-    renderPanel();
+    renderDocument();
     if (state.opener?.isConnected) state.opener.focus({ preventScroll: true });
     state.opener = null;
     return;
   }
   if (!state.snapshot) return;
-  const name = decode(ref[1]);
-  if (state.document?.ref === name) return;
+  if (state.document?.ref === name) {
+    if (state.full === full) return;
+    state.full = full;
+    renderPanel();
+    focusDocument();
+    return;
+  }
+  state.full = full;
   state.document = { ref: name, title: name, path: "", text: null, ...resolve(name) };
-  renderPanel();
+  renderDocument();
+  if (state.view) document.querySelector(".list [aria-current]")?.scrollIntoView({ block: "nearest" });
   await refreshDocument();
-  byId("panel").querySelector("h2")?.focus({ preventScroll: true });
+  focusDocument();
 }
+
+const focusDocument = () => document.querySelector(state.view ? ".sheet h2" : "#panel h2")?.focus({ preventScroll: true });
 
 const closePanel = () => {
   history.pushState(null, "", location.pathname + location.search);
@@ -874,7 +995,7 @@ function moveInTabs(event, tab) {
   activateTab(row[next]);
 }
 
-byId("nav").append(...SECTIONS.map(([id, title]) => h("button", { type: "button", "data-section": id }, title)));
+byId("nav").append(...SECTIONS.map(([id, title]) => h("button", { type: "button", "data-nav": id }, title)));
 document.addEventListener("click", (event) => {
   const tab = event.target.closest("[role=tab]");
   if (tab && !event.ctrlKey && !event.metaKey && !event.shiftKey) {
@@ -883,16 +1004,33 @@ document.addEventListener("click", (event) => {
   }
   const anchor = event.target.closest('a[href^="#open="]');
   if (anchor && !anchor.closest("#panel")) state.opener = anchor;
+  if (anchor && !event.ctrlKey && !event.metaKey && !event.shiftKey) {
+    const ref = new URLSearchParams(anchor.hash.slice(1)).get("open");
+    const again = !anchor.closest("#panel") && ref === state.document?.ref; // A second click on a card opens the window.
+    event.preventDefault();
+    location.hash = state.view ? inLibrary(libraryOf(ref), ref) : state.full || again ? inFull(ref) : hashOf(ref);
+  }
   const section = event.target.closest("[data-section]")?.dataset.section;
   if (section) byId(section)?.scrollIntoView({ block: "start" });
+  const nav = event.target.closest("[data-nav]")?.dataset.nav;
+  if (nav && Object.hasOwn(LIBRARIES, nav)) {
+    location.hash = inLibrary(nav);
+  } else if (nav) {
+    if (state.view) closePanel();
+    byId(nav)?.scrollIntoView({ block: "start" });
+  }
   if (event.target.closest("[data-close]")) closePanel();
+  if (event.target.closest("[data-expand]")) location.hash = inFull(state.document.ref);
+  if (event.target.closest("[data-minimize]")) location.hash = hashOf(state.document.ref);
 });
 document.addEventListener("keydown", (event) => {
   const tab = event.target.closest?.("[role=tab]");
   if (tab) moveInTabs(event, tab);
   if (event.key !== "Escape") return;
   byId("tip").hidden = true;
-  if (state.document) closePanel();
+  if (!state.document || state.view) return;
+  if (state.full) location.hash = hashOf(state.document.ref);
+  else closePanel();
 });
 document.addEventListener("pointerover", (event) => showTip(event.target));
 document.addEventListener("focusin", (event) => showTip(event.target));

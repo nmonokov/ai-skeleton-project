@@ -203,6 +203,10 @@ The knowledge base is what a fresh session trusts, so the script protects it fro
 All state changes go through the script. A command checks everything first and only then writes, so a failed or
 repeated command leaves the project intact.
 
+The title of each commit says what happened: `T-0012 blocked: the key is missing`, `T-0012 done: <title of the task>`,
+`T-0012: <what was done>`. For `task progress` the session gives it with `--title`; without it the ticked step or the first
+sentence of the text stands there.
+
 | Command | Does |
 |---|---|
 | `next` | Says what to continue: this session's task, then an abandoned one, then the first planned one that is not blocked |
@@ -383,6 +387,14 @@ port of the dashboard. The page stores nothing about the work, so it can stop an
 
 Inside a project the views follow the work: Overview, Tasks, Sessions, Discovery, Knowledge, then Issues, Agents, Git
 and Problems. Sessions are split into tabs by category.
+
+- **Tasks, Discovery, Knowledge and Issues** open a view of their own from the top bar: the list on the left, the chosen
+  document beside it. The other names in the bar lead to a place on the dashboard, one long page.
+- **On the dashboard** a document opens at the side. A second click on its card, or "Expand", makes it a window over the
+  page, which then stands still. A click beside the window puts it back to the side, "Close" closes both.
+- What is open stands in the address, so that a reload and the Back button keep it.
+- A warning says in words what it means. The main session and those of a category show no context limit, because
+  they have none.
 
 | View | Source |
 |---|---|

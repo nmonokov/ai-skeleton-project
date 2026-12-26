@@ -208,6 +208,9 @@ them.
 project shows its overview, tasks, sessions sorted into tabs by category, discovery, knowledge, issues, agents, git and
 problems.
 
+Tasks, Discovery, Knowledge and Issues in the top bar open a list with the chosen document beside it. On the dashboard a
+document opens at the side; a second click on the card makes it a large window.
+
 ![Sessions by category with context use and an overlap warning](docs/images/sessions.png)
 
 ![A task opened in the dashboard](docs/images/task.png)
