@@ -89,6 +89,15 @@ theirs: files that a running task covers by `touches` or has changed (a hook ref
 too), and building the features of the product, which is the job of Tasks. The main session and the category sessions
 create no code at all; the hook refuses their commits of code on the main branch only while a task runs.
 
+**A numbered session is opened by the session of its category**, in the desktop app: whatever the category is called and
+whenever it was added. The app shows a session under the one that started it and cannot move it. So the main session
+starts category sessions only, and a nested category is started by its parent. Asked for work that belongs to a category,
+it files the task if one is needed and gives the owner one sentence to write in that category session. The owner's message
+there is also what lets it start sessions. A missing category session is started first. `session open` refuses the rest.
+
+**Never two sessions for one task.** When one session is to replace another, stop the old one first and see that it has
+stopped. Only then open the new one.
+
 **A refused start leads to a card.** The desktop app starts a session in a turn that the owner began, or where it reports
 that a session you started has finished, but not where another session's message woke you. If it refuses, show the session as a suggested task (`start_session` with
 `initiation: "own_initiative"`), say in one line that a click is needed, and end the turn. This holds for the main

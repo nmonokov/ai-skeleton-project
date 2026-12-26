@@ -1,6 +1,6 @@
 ---
 name: category-session
-description: "Starts the sessions of a category and relays their results. Use in the session of any category when the owner asks for a discovery, the next task, a given task or an issue, and when a numbered session ended with a hand-off. Use in the main session on \"create the categories\" or \"add a category\", and when the owner wants the main session or a category session replaced by a fresh one. In the terminal, use it in any session of the main checkout."
+description: "Starts the sessions of a category and relays their results. Use in the session of any category when the owner asks for a discovery, the next task, a given task or an issue, and when a numbered session ended with a hand-off. Use in the main session when the owner asks for work of a category, on \"create the categories\" or \"add a category\", and when the owner wants the main session or a category session replaced by a fresh one. In the terminal, use it in any session of the main checkout."
 ---
 
 # Category session
@@ -17,6 +17,20 @@ You start numbered sessions and pass on what they report. You never do their wor
 - [Create the categories (main session)](#create-the-categories-main-session)
 
 ## Start a numbered session
+
+In the desktop app you start the sessions of **your own category** only, because a session stands for good under the one
+that started it. If the owner asks for something else here, or asks the main session, start nothing:
+
+1. If it is work to build and no task covers it yet, file one: `python harness task new --help`. If it still needs
+   thinking, it is a topic for Discovery.
+2. If the category it belongs to has no session yet, start that one first, see the last section.
+3. Give the owner one sentence and the place: "Write in the session Tasks: take the task T-0018". Their message there
+   also lets that session start new ones.
+
+`session open` refuses a call from the wrong session and prints that sentence. In the terminal nothing nests: any session
+in the main checkout opens all of them.
+
+In your own category:
 
 1. Pick the row that fits:
 
@@ -39,6 +53,10 @@ You start numbered sessions and pass on what they report. You never do their wor
    question of such a session waits there, too.
 3. A line that starts with `warning:` names a running task on the same files or in the same domain. The lines that start
    with `without overlap:` name tasks that are free of it. Tell the owner both.
+
+**To replace a session**, stop the old one first, or ask the owner to, and see that it has stopped. Then open the new one;
+`--force` is for a task whose old session is gone. Two sessions that wait for the same thing both wake up, and both take
+the task.
 
 If the owner wants to sit in the session themselves, or the start failed, use `--foreground` instead of `--start`: it
 prints the line for them to run in a terminal. Never start a session with an option that skips permissions; what a

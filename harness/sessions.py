@@ -1,6 +1,7 @@
 """Categories and their sessions: numbers, titles and briefs of new ones, the hand-off of a full one, new categories."""
 
 import json
+import os
 from datetime import datetime
 
 import config as configuration
@@ -21,6 +22,7 @@ def open_session(root, category_name, identifier=None, document=None, topic=None
     """Reserve the next number. Returns (its key, arguments for the app's start_session, warnings, tasks without overlap)."""
     project = Project.load(gitrepo.main_checkout(root))
     category = configuration.find_category(project.config, category_name)
+    _refuse_from_elsewhere(root, project.config, category, identifier, document, topic, after)
     if category["kind"] == "implementation":
         if document or after:
             raise HarnessError("a task session continues a task, not a document or a note",
@@ -30,6 +32,39 @@ def open_session(root, category_name, identifier=None, document=None, topic=None
         raise HarnessError(f"{category['name']} is a category other than {configuration.task_category(project.config)}, it takes no task",
                            open_command(configuration.task_category(project.config), identifier))
     return *_open_discovery(root, project, category, document, topic, after), [], []
+
+
+def _refuse_from_elsewhere(root, config, category, identifier, document, topic, after):
+    """In the desktop app a session stands for good under the one that started it, so only its category may start it.
+
+    In the terminal nothing nests. A caller that may be the session of the category itself is let through.
+    """
+    if not os.environ.get("CLAUDE_CODE_HOST_SESSION_ID"):  # only the desktop app sets it
+        return
+    entry = registry.of_claude_session(root, os.environ.get("CLAUDE_CODE_SESSION_ID"))
+    if entry is None:
+        return
+    name = category["name"]
+    led = _led_category(config, entry) if entry["number"] is None else None
+    if led and led["name"] == name:
+        return
+    leader = any(other["state"] == "active" and other["number"] is None and other["key"] != entry["key"]
+                 and _led_category(config, other) == category for other in registry.entries(root))
+    placed = led or entry["number"] is not None or entry.get("leads") == MAIN
+    if not placed and not leader:
+        return
+    if category["kind"] == "implementation":
+        words = f"take the task {identifier}" if identifier else "take the next task"
+    elif document or after:
+        words = f"go on with {document or 'the note of ' + after}"
+    else:
+        words = f"start a session about {topic or '...'}"
+    fix = "" if leader else f'start the category session "{name}" first, as the skill category-session says; then '
+    fix += f'ask the owner to write in the session "{name}": {words}'
+    if not placed:
+        fix += f". If this is that session, the owner writes here: You are the category session {name}."
+    raise HarnessError(f'in the desktop app only the category session "{name}" opens a session of {name}: started from '
+                       "here, it would stand in the wrong place for good", fix)
 
 
 def _date(config):

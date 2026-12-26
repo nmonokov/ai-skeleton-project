@@ -328,8 +328,16 @@ Game (main session)
   worktree are taken back.
 - A background session moves into a worktree before its first edit. The categories other than Tasks work in the main
   checkout, so the settings turn this off (`worktree.bgIsolation: "none"`); task sessions are in their worktree already.
-- To land under its category in the sidebar, a numbered session is started by its category session: "take the next task"
-  is said in Tasks. In the terminal nothing nests, so any session in the main checkout can start it.
+- **Only its category session starts a numbered session**, in every category, also one added later: "take the next task"
+  is said in Tasks. The app shows a session under the one that started it and cannot move it afterwards. The main session
+  starts category sessions only; for other work it gives the owner a sentence to write there.
+- `session open` enforces this in the desktop app, which it knows by the variable `CLAUDE_CODE_HOST_SESSION_ID`. It
+  refuses the main session, the session of another category and a numbered one, and names the place and the sentence.
+  Often the harness does not know what a session is, because only a hand-off or its first prompt says so. Such a caller
+  is refused only if another session leads the category, and learns how to claim that job. In the terminal nothing nests,
+  so any session in the main checkout can start it.
+- **A session is replaced only after the old one has stopped.** Two that wait for one event both wake up and both claim
+  the task.
 - **When to stop.** A hook compares the usage of a numbered session with the real window size: a warning at 65 %, the hand-off at 75 %. The
   session writes its state into the task or discovery document, runs `session handoff` and ends its turn. The app then
   wakes the category session, which starts the next number beside the old one. In the terminal nobody wakes the category

@@ -2,6 +2,7 @@
 
 import json
 import unittest
+import unittest.mock
 
 from test_core_support import ProjectTest, git  # first: it puts the harness on the path
 
@@ -98,6 +99,57 @@ class Sessions(ProjectTest):
                                          FROM_ANOTHER_SESSION.format("Say how the category session Ideas is doing."))):
             self.hook("UserPromptSubmit", self.root, session=f"m{number}", prompt=prompt)
             self.assertNotIn("Job:", self.ok(self.root, "brief", session=f"m{number}"))
+
+    def in_the_app(self, session, *arguments):
+        """(exit code, output, error) of `session open` called by a session that the desktop app runs."""
+        with unittest.mock.patch.dict("os.environ", CLAUDE_CODE_HOST_SESSION_ID=f"local_{session}"):
+            return self.run_cli(self.root, "session", "open", *arguments, session=session)
+
+    def lead(self, category):
+        self.hook("UserPromptSubmit", self.root, session=category, prompt=FROM_ANOTHER_SESSION.format(
+            f"You are the category session {category}. Load the skill category-session and wait for the owner."))
+
+    def test_in_the_app_only_its_category_session_opens_a_numbered_one(self):
+        self.new_task()
+        self.ok(self.root, "category", "add", "Music")  # added later than the others
+        self.hook("UserPromptSubmit", self.root, session="m", prompt="How far are we?")
+        for category in ("Tasks", "Music", "Ideas"):
+            self.lead(category)
+        for caller in ("m", "Ideas"):
+            code, output, error = self.in_the_app(caller, "--category", "Tasks", "--task", "T-0001")
+            self.assertEqual((code, output), (1, ""))
+            self.assertIn('only the category session "Tasks" opens', error)
+            self.assertIn('write in the session "Tasks": take the task T-0001', error)
+        self.assertIn('write in the session "Tasks": take the next task', self.in_the_app("m", "--category", "tasks")[2])
+        self.assertIn('write in the session "Music": start a session about a bell',
+                      self.in_the_app("Tasks", "--category", "Music", "--topic", "a bell")[2])
+
+        opened = self.in_the_app("Music", "--category", "Music")  # and no number was used up
+        self.assertEqual(opened[0], 0, opened[2])
+        self.assertTrue(json.loads(opened[1])["title"].startswith("Music 1 ("))
+        self.assertEqual(self.in_the_app("Tasks", "--category", "Tasks")[0], 0)
+        self.hook("UserPromptSubmit", self.root, session="n", prompt=json.loads(opened[1])["prompt"])
+        self.assertIn("only the category session", self.in_the_app("n", "--category", "Music")[2])
+
+    def test_a_missing_category_session_comes_first(self):
+        self.hook("UserPromptSubmit", self.root, session="m", prompt="How far are we?")
+        prompt = self.ok_json(self.root, "session", "handoff", session="m")["prompt"]
+        self.hook("UserPromptSubmit", self.root, session="m2", prompt=prompt)
+        code, _, error = self.in_the_app("m2", "--category", "Ideas")
+        self.assertEqual(code, 1)
+        self.assertIn('start the category session "Ideas" first', error)
+
+    def test_a_caller_the_harness_cannot_place_is_not_held_up(self):
+        self.assertEqual(self.in_the_app("nobody", "--category", "Ideas")[0], 0)  # it has no entry
+        self.hook("UserPromptSubmit", self.root, session="x", prompt="Go on.")
+        self.assertEqual(self.in_the_app("x", "--category", "Ideas")[0], 0)  # it may be the session of Ideas itself
+        self.lead("Ideas")
+        error = self.in_the_app("x", "--category", "Ideas")[2]
+        self.assertIn("If this is that session, the owner writes here: You are the category session Ideas.", error)
+        self.hook("UserPromptSubmit", self.root, session="x", prompt="You are the category session Ideas.")
+        self.assertEqual(self.in_the_app("x", "--category", "Ideas")[0], 0)
+        # In the terminal nothing nests, so any session in the main checkout opens one.
+        self.assertEqual(self.run_cli(self.root, "session", "open", "--category", "Discovery", session="Ideas")[0], 0)
 
     def test_the_main_session_hands_over_its_job_after_a_task(self):
         identifier = self.new_task()
