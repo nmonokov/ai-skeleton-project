@@ -184,7 +184,8 @@ Shop                              main session: overview, questions, new categor
 
 Say "start a discovery about ..." in Discovery and "take the next task" in Tasks. The category session starts a new
 session for it and stays short itself. In the desktop app only it can: a session stays for good under the one that started
-it. If you ask the main session for such work, it tells you what to write and where. A new project has the categories Discovery, Ideas and Tasks. Add your own, also
+it. You may also write any request to the main session: it passes it on to the right category, and you click the card that
+appears there. A new project has the categories Discovery, Ideas and Tasks. Add your own, also
 inside each other. They all work like Discovery: freely, in the main folder. Only Tasks has steps, checks and a separate
 copy of the project for each task (a git worktree), so that two tasks can run at the same time.
 

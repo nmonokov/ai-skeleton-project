@@ -330,9 +330,12 @@ Game (main session)
   checkout, so the settings turn this off (`worktree.bgIsolation: "none"`); task sessions are in their worktree already.
 - **Only its category session starts a numbered session**, in every category, also one added later: "take the next task"
   is said in Tasks. The app shows a session under the one that started it and cannot move it afterwards. The main session
-  starts category sessions only; for other work it gives the owner a sentence to write there.
+  starts category sessions only.
+- **The owner may write any request to the main session.** It decides where the request belongs and passes it on with
+  `SendMessage`. The app does not let a turn begun by that message start a session, so the category session shows a card,
+  and one click of the owner is enough. Only a queue of tasks has to be begun by the owner in Tasks.
 - `session open` enforces this in the desktop app, which it knows by the variable `CLAUDE_CODE_HOST_SESSION_ID`. It
-  refuses the main session, the session of another category and a numbered one, and names the place and the sentence.
+  refuses the main session, the session of another category and a numbered one, and names the session the request goes to.
   Often the harness does not know what a session is, because only a hand-off or its first prompt says so. Such a caller
   is refused only if another session leads the category, and learns how to claim that job. In the terminal nothing nests,
   so any session in the main checkout can start it.

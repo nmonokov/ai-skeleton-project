@@ -191,7 +191,8 @@ repository or lets you do it.
      in progress, blocked and done.
    - A task is what one session finishes: a result to try, not a tiny step and not a whole feature. They try the result,
      and the session is closed. What matters is in files.
-   - For questions about the project as a whole they open a new session in the project folder, the main session. It should
+   - For questions about the project as a whole they open a new session in the project folder, the main session. In the
+     desktop app it also passes any request on to the right category, where a card waits for a click. It should
      not be this one. Claude Code runs no hooks in a session that began in a folder without `.claude/`, so the harness
      neither checks nor knows this session. Where the folder was there, it still missed the brief at the start.
 5. Stop. Start no task and no discovery yourself.

@@ -119,9 +119,10 @@ class Sessions(ProjectTest):
             code, output, error = self.in_the_app(caller, "--category", "Tasks", "--task", "T-0001")
             self.assertEqual((code, output), (1, ""))
             self.assertIn('only the category session "Tasks" opens', error)
-            self.assertIn('write in the session "Tasks": take the task T-0001', error)
-        self.assertIn('write in the session "Tasks": take the next task', self.in_the_app("m", "--category", "tasks")[2])
-        self.assertIn('write in the session "Music": start a session about a bell',
+            self.assertIn('pass the request to the session "Tasks" with SendMessage: take the task T-0001', error)
+            self.assertIn('click the card that waits in "Tasks"', error)
+        self.assertIn('to the session "Tasks" with SendMessage: take the next task', self.in_the_app("m", "--category", "tasks")[2])
+        self.assertIn('to the session "Music" with SendMessage: start a session about a bell',
                       self.in_the_app("Tasks", "--category", "Music", "--topic", "a bell")[2])
 
         opened = self.in_the_app("Music", "--category", "Music")  # and no number was used up

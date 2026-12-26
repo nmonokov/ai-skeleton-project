@@ -60,7 +60,8 @@ def _refuse_from_elsewhere(root, config, category, identifier, document, topic, 
     else:
         words = f"start a session about {topic or '...'}"
     fix = "" if leader else f'start the category session "{name}" first, as the skill category-session says; then '
-    fix += f'ask the owner to write in the session "{name}": {words}'
+    fix += (f'pass the request to the session "{name}" with SendMessage: {words}. Then tell the owner to click the card '
+            f'that waits in "{name}"')
     if not placed:
         fix += f". If this is that session, the owner writes here: You are the category session {name}."
     raise HarnessError(f'in the desktop app only the category session "{name}" opens a session of {name}: started from '

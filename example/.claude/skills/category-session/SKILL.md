@@ -24,10 +24,15 @@ that started it. If the owner asks for something else here, or asks the main ses
 1. If it is work to build and no task covers it yet, file one: `python harness task new --help`. If it still needs
    thinking, it is a topic for Discovery.
 2. If the category it belongs to has no session yet, start that one first, see the last section.
-3. Give the owner one sentence and the place: "Write in the session Tasks: take the task T-0018". Their message there
-   also lets that session start new ones.
+3. Pass the request to that category session yourself with `SendMessage`: the owner's words, the file that holds the
+   details, such as the task or a document, and what done looks like.
+4. Tell the owner in one line in which session a card waits for their click. The app does not let a turn begun by your
+   message start a session, so the category session can only show a card. Do not ask them to copy a sentence.
 
-`session open` refuses a call from the wrong session and prints that sentence. In the terminal nothing nests: any session
+The exception is a queue of tasks while the owner is away: it runs on only after their own message in Tasks, so say that.
+A question about the project as a whole the main session answers itself.
+
+`session open` refuses a call from the wrong session and names the right one. In the terminal nothing nests: any session
 in the main checkout opens all of them.
 
 In your own category:
@@ -65,7 +70,8 @@ session may do is the owner's own setting.
 ## When the app refuses to start a session
 
 The desktop app starts a session in a turn that the owner began, and in one where it wakes you because a session you
-started has finished. If a message of another session woke you, it refuses.
+started has finished. If a message of another session woke you, it refuses, also when the main session passed on a request
+of the owner.
 This holds for a category session and for the main session. Do this, and nothing else:
 
 1. Call `start_session` again with the same arguments and `initiation: "own_initiative"`. The owner then sees a card, a
@@ -124,8 +130,8 @@ it prints.
    `use_worktree` is false, `prompt` is "You are the category session <name>. Load the skill category-session and wait
    for the owner." The app may put text of its own before it, but the sentence begins a line and keeps its words: by it
    the harness knows the session.
-3. A category with a parent is started by the session of its parent, so that it appears under it in the sidebar. That
-   needs a message of the owner there: ask them to write "create the categories" in the session of the parent.
+3. A category with a parent is started by the session of its parent, so that it appears under it in the sidebar. Ask that
+   session for it with `SendMessage`, and tell the owner that a card waits there for their click.
 
 In the terminal the categories need no sessions of their own: nothing is nested there, and one session in the main
 checkout can start all numbered ones.

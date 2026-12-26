@@ -92,8 +92,9 @@ create no code at all; the hook refuses their commits of code on the main branch
 **A numbered session is opened by the session of its category**, in the desktop app: whatever the category is called and
 whenever it was added. The app shows a session under the one that started it and cannot move it. So the main session
 starts category sessions only, and a nested category is started by its parent. Asked for work that belongs to a category,
-it files the task if one is needed and gives the owner one sentence to write in that category session. The owner's message
-there is also what lets it start sessions. A missing category session is started first. `session open` refuses the rest.
+it files the task if one is needed, writes the request to that category session itself with `SendMessage`, and tells the
+owner where a card waits for their click. A question about the project as a whole it answers itself. A missing category
+session is started first. `session open` refuses the rest.
 
 **Never two sessions for one task.** When one session is to replace another, stop the old one first and see that it has
 stopped. Only then open the new one.

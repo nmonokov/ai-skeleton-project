@@ -1,11 +1,11 @@
 {
   "harness": {
     "path": ".claude/rules/harness.md",
-    "version": "924ecc3331765941"
+    "version": "d0e31fcea553cffb"
   },
   "category-session": {
     "path": ".claude/skills/category-session",
-    "version": "d4283adb26c46a79"
+    "version": "7641279ec09616ff"
   },
   "discovery-session": {
     "path": ".claude/skills/discovery-session",
