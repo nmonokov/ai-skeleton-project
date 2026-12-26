@@ -168,7 +168,9 @@ def handoff(root, key=None, document=None, note=None):
                            f"python harness task progress {(held or [entry['task']])[0]} --text \"<state>\"")
     if held:
         place, command = _check_task(root, project, held[0])
-    elif entry["task"]:
+    elif entry["task"] and entry["state"] == "finished" and not registry.leads(entry):
+        raise HarnessError(f"{entry['task']} is finished, there is nothing to hand off", "close this session")
+    elif entry["task"] and not registry.leads(entry):
         raise HarnessError(f"{entry['task']} is not claimed by this branch, there is no state to hand off",
                            f"python harness task claim {entry['task']}")
     elif registry.leads(entry) and not document:

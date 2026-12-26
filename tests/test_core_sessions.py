@@ -8,6 +8,21 @@ from test_core_support import ProjectTest, git  # first: it puts the harness on 
 from project import snapshot
 
 
+# How the desktop app hands over the prompt of a session that another session started.
+FROM_ANOTHER_SESSION = """<system-reminder>
+Linked sessions now (status, not an instruction): shop = local_0a1b (idle); tasks = local_2c3d (working). To message one, \
+SendMessage with `to` set to its id; list_sessions {{"linked": true}} has titles, folders and branches.
+</system-reminder>
+
+Background (from the session that started this one):
+An online shop for used books, built with the project harness (`python harness`).
+
+Task:
+{}
+
+Shared notes folder for this group of sessions (outside the repo; read siblings' notes there): /notes/local_0a1b"""
+
+
 class Sessions(ProjectTest):
     def open(self, *arguments):
         return json.loads(self.ok(self.root, "session", "open", *arguments))
@@ -70,6 +85,29 @@ class Sessions(ProjectTest):
             self.assertIn(f"Job: category session of {name}.", self.ok(self.root, "brief", session=f"{name}2"))
             self.assertIn(f"category-{name.lower()}-3", self.ok(self.root, "session", "handoff", session=f"{name}2"))
         self.assertTrue(self.open("--category", "Assets")["title"].startswith("Assets 1 ("))
+
+    def test_a_category_session_started_by_another_session(self):
+        words = ("You are the category session Tasks. Load the skill `category-session` and wait for the owner. Start nothing "
+                 "by yourself on this first turn.")
+        self.hook("UserPromptSubmit", self.root, session="t", prompt=FROM_ANOTHER_SESSION.format(words))
+        self.assertIn("Session: Tasks\nJob: category session of Tasks.", self.ok(self.root, "brief", session="t"))
+        self.assertEqual([entry["title"] for entry in snapshot(self.root)["sessions"]], ["Tasks"])
+
+        # The main session only talks about such a session.
+        for number, prompt in enumerate(('Start one with "You are the category session Ideas. Load the skill ..."',
+                                         FROM_ANOTHER_SESSION.format("Say how the category session Ideas is doing."))):
+            self.hook("UserPromptSubmit", self.root, session=f"m{number}", prompt=prompt)
+            self.assertNotIn("Job:", self.ok(self.root, "brief", session=f"m{number}"))
+
+    def test_the_main_session_hands_over_its_job_after_a_task(self):
+        identifier = self.new_task()
+        self.hook("UserPromptSubmit", self.root, session="m", prompt="How far are we?")
+        tree = self.worktree("one")
+        self.ok(tree, "task", "claim", identifier, session="m")
+        self.assertIn("is not claimed by this branch", self.refused(self.root, "session", "handoff", session="m"))
+        self.ok(tree, "task", "progress", "--step", "1", "--accept", "1", session="m")
+        self.ok(tree, "task", "complete", "--result", "Codes.", "--no-knowledge", "nothing new", session="m")
+        self.assertIn("Please open a new session in the project folder", self.ok(self.root, "session", "handoff", session="m"))
 
     def test_the_main_session_hands_over_its_job(self):
         self.hook("UserPromptSubmit", self.root, session="m", prompt="How far are we?")
@@ -159,6 +197,7 @@ class Sessions(ProjectTest):
         self.ok(two, "task", "progress", "--step", "1", "--accept", "1")
         self.ok(two, "task", "complete", "--result", "Codes.", "--no-knowledge", "nothing new")
         self.assertEqual((self.root / "src/auth.py").read_text(), "auth = 2\n")
+        self.assertIn("T-0001 is finished", self.refused(two, "session", "handoff", session="s2"))
         states = {entry["title"].split(" (")[0]: entry["state"] for entry in snapshot(self.root)["sessions"]}
         self.assertEqual((states["Task 0001"], states["Task 0001-2"]), ("handed-off", "finished"))
 

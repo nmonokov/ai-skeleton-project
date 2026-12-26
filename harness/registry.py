@@ -139,8 +139,8 @@ def _known(everything, root, claude_session_id, in_worktree):
 
 
 def leads(entry):
-    """Whether this is the main session or a category session: it has neither a number nor a task."""
-    return entry["number"] is None and not entry["task"]
+    """Whether this is the main session or a category session: it has neither a number nor an unfinished task."""
+    return entry["number"] is None and (not entry["task"] or entry["state"] == "finished")
 
 
 def is_recent(entry, hours):

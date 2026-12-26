@@ -16,8 +16,9 @@ import registry
 EDIT_TOOLS = ("Edit", "Write", "NotebookEdit")
 SHELL_TOOLS = {"Bash": "bash", "PowerShell": "powershell"}
 SESSION_KEY = re.compile(r"python3? harness (?:brief --session|session prompt) ([^\s`]+)")
-# What the main session writes to a session it starts for a category; the skill category-session has the words.
-CATEGORY_SESSION = re.compile(r"\s*You are the category session [\"'<]?([^.\n\"'>]+)")
+# What the main session writes to a session it starts for a category; the skill category-session has the words. The desktop
+# app puts a reminder and the background before them, so they begin a line, not always the prompt.
+CATEGORY_SESSION = re.compile(r"^[ \t]*You are the category session [\"'<]?([^.\n\"'>]+)", re.MULTILINE)
 CREATE_COMMANDS = {
     "tasks": "python harness task new --help",
     "issues": "python harness issue new --help",
@@ -68,9 +69,10 @@ def _user_prompt(root, payload):
     key = SESSION_KEY.search(prompt)
     entry = registry.identify(root, payload.get("session_id"), title=payload.get("session_title"),
                               key=key.group(1) if key else None, create=True)
-    category = CATEGORY_SESSION.match(prompt)
+    category = CATEGORY_SESSION.search(prompt)
     if category and registry.leads(entry):
-        entry = registry.update(root, entry["key"], leads=category.group(1))
+        name = category.group(1).strip()
+        entry = registry.update(root, entry["key"], leads=name, title=name)
     return _context("UserPromptSubmit", [*_inbox(root, entry), _usage(root, entry, payload)])
 
 
